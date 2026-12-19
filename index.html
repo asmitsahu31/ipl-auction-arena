@@ -3004,8 +3004,8 @@ function warBid(t,id,give,cash){const w=(S.wars||[]).find(x=>x.id===id);if(!w||w
   if(w.n>=2&&w.end-Date.now()>15000)w.end=Date.now()+15000;sendWars();toast(`${TEAMS[t][0]} made an offer for ${PL[w.pid].n}`)}
 function sendWars(){if(!ON.host)return;const now=Date.now();sendAll({e:'wars',w:(S.wars||[]).filter(w=>!w.done).map(w=>({id:w.id,from:w.from,pid:w.pid,n:w.n||0,left:w.end-now}))});if(!$('modal').hidden&&S.tw)try{renderTrade()}catch(e){}}
 function newWars(){if(!ON.host||!S.hum||!Object.keys(S.hum).length||S.mode==='mega')return;S.wars=(S.wars||[]).filter(w=>!w.done);if(S.wars.length)return;
-  const ai=shuf(TEAMS.map((_,i)=>i).filter(i=>!isHum(i)));for(const t of ai.slice(0,1+(Math.random()<.5?1:0))){const c=shuf(S.teams[t].sq.filter(([id,pr])=>pr>=1.5&&pr<14));if(!c.length)continue;
-    S.wars.push({id:Math.random().toString(36).slice(2,8),from:t,pid:c[0][0],end:Date.now()+WARMS,bids:{},n:0})}sendWars()}
+  const ai=shuf(TEAMS.map((_,i)=>i).filter(i=>!isHum(i)));let made=0;for(const t of ai){if(made>=1+(Math.random()<.5?1:0))break;const c=S.teams[t].sq.filter(([id,pr])=>PL[id].r>=85||pr>=8).sort((a,b)=>PL[b[0]].r-PL[a[0]].r).slice(0,4);if(!c.length)continue;c.splice(0,c.length,...shuf(c));
+    S.wars.push({id:Math.random().toString(36).slice(2,8),from:t,pid:c[0][0],end:Date.now()+WARMS,bids:{},n:0});made++}sendWars()}
 function warTick(){if(!ON.host||!S.wars)return;const now=Date.now();for(const w of S.wars){if(w.done||now<w.end)continue;w.done=1;
     const before=teamVal(w.from,S.teams[w.from].sq,S.teams[w.from].purse);let best=null,bg=-1e9;
     for(const k in w.bids){const t=+k,b=w.bids[k];if(!entry(w.from,w.pid)||tradeWhy(t,b.give,w.from,[w.pid],b.cash))continue;const x=tradeAfter(t,b.give,w.from,[w.pid],b.cash),g=teamVal(w.from,x.sqB,x.pB)-before;if(g>bg){bg=g;best=t}}
