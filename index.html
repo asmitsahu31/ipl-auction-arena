@@ -2907,7 +2907,7 @@ function onTradeProp(tw){if(tw.war)return false;if(tw.forceOk&&(ON.follow||ON.gu
   return false}
 
 /* ---------- relay transport: works across any network (mobile data, Wi-Fi, different cities) ---------- */
-const MQ_URLS=window.MQ_URLS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const MQ_URLS=window.MQ_URLS||['wss://public.cloud.shiftr.io','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 function mqLib(){return new Promise((ok,no)=>{if(window.mqtt)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';s.onload=ok;s.onerror=()=>no(new Error('Could not load the online library'));document.head.appendChild(s)})}
 class Emi{constructor(){this.h={}}on(k,f){(this.h[k]=this.h[k]||[]).push(f);return this}emit(k,...a){(this.h[k]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(e)}})}}
 class MQConn extends Emi{constructor(P,peer,cl){super();this.P=P;this.peer=peer;this.cl=cl;this.open=false;this.seen=Date.now();this.parts={}}
@@ -2918,7 +2918,7 @@ class MQConn extends Emi{constructor(P,peer,cl){super();this.P=P;this.peer=peer;
   close(){this.raw({t:'bye'});this.shut()}}
 class MQPeer extends Emi{constructor(id,wait=0){super();this.id=id||('g'+Math.random().toString(36).slice(2,12));this.cons={};this.cls=[];this.up=0;
   if(wait)setTimeout(()=>{if(!this.up){this.bad=1;this.emit('error',{type:'network'})}},wait);
-  mqLib().then(()=>{let fails=0;for(const u of MQ_URLS){let cl;try{cl=mqtt.connect(u,{clientId:'aks'+Math.random().toString(36).slice(2,12),connectTimeout:8000,reconnectPeriod:3000,keepalive:30,clean:true})}catch(e){if(++fails===MQ_URLS.length)this.emit('error',{type:'network'});continue}
+  mqLib().then(()=>{let fails=0;for(const u of MQ_URLS){let cl;try{cl=mqtt.connect(u,{...(u.includes('shiftr.io')?{username:'public',password:'public'}:{}),clientId:'aks'+Math.random().toString(36).slice(2,12),connectTimeout:8000,reconnectPeriod:3000,keepalive:30,clean:true})}catch(e){if(++fails===MQ_URLS.length)this.emit('error',{type:'network'});continue}
       let first=1;cl.on('connect',()=>{cl.subscribe('aksipl/v1/'+this.id,{qos:1},()=>{this.cls.includes(cl)||this.cls.push(cl);if(first){first=0;if(!this.up++&&!this.bad)this.emit('open',this.id);this.emit('client',cl)}})});
       cl.on('error',()=>{if(first&&++fails===MQ_URLS.length)this.emit('error',{type:'network'})});
       cl.on('message',(tp,buf)=>{let m;try{m=JSON.parse(buf.toString())}catch(e){return}this.got(m,cl)})}
