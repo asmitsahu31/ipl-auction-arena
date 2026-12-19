@@ -1837,6 +1837,17 @@ function miniKeep(t){const ros=roster26(t),k=Math.min(ros.length,13+Math.floor(M
 function setupMode(mode){S.mode=mode;S.setupFor=mode;PURSE=mode==='mega'?150:120;TEAMS.forEach((_,t)=>{S.teams[t].adj=0});S.prev=PL.map(p=>p.team26);S.trades=[];S.offers=[];S.twOpen={};S.retLock=false;
   S.retSel=TEAMS.map((_,t)=>(mode==='mega'?aiMegaRetain(t):miniKeep(t)).map(p=>p.i));
   TEAMS.forEach((_,t)=>applyRet(t,S.retSel[t].map(i=>PL[i])))}
+function retVal(t,sel,id){const p=PL[id],has=sel.includes(id);if(!has&&ownerOf(id)>=0&&ownerOf(id)!==t)return{msg:`${p.n} now belongs to ${TEAMS[ownerOf(id)][1]} after a trade.`};
+  if(!has&&p.team26!==t)return{msg:'You can only keep your own 2026 players.'};
+  const nl=has?sel.filter(x=>x!==id):[...sel,id],L=nl.map(i=>PL[i]);
+  if(!has){if(S.mode==='mega'){const ck=retCheck(L);if(!ck.ok)return{msg:ck.msg}}
+    else{if(L.length>MAXSQ)return{msg:'A squad can hold 25 players.'};if(L.filter(x=>x.o).length>MAXOS)return{msg:'Only 8 overseas players allowed.'};if(L.reduce((s,x)=>s+priceOf(x),0)>PURSE-6)return{msg:'Keep at least ₹6 crore for the auction.'}}}
+  return{nl}}
+const retSelOf=t=>S.teams[t].sq.filter(x=>x[2]==='RET').map(x=>x[0]);
+/* a friend keeps or releases one of his players (online waiting room) */
+function guestRet(id){const t=ON.team,v=retVal(t,retSelOf(t),id);if(v.msg){toast(v.msg);return}applyRet(t,v.nl.map(i=>PL[i]));sendHost({k:'ret',ids:v.nl});guestWait()}
+function hostRet(t,ids){if(ON.started||S.phase==='auction')return;ids=(ids||[]).map(Number).filter(i=>PL[i]&&PL[i].team26===t&&!(ownerOf(i)>=0&&ownerOf(i)!==t));
+  let sel=[];for(const i of ids){const v=retVal(t,sel,i);if(v.nl)sel=v.nl}if(!S.retSel)S.retSel=TEAMS.map((_,k)=>retSelOf(k));S.retSel[t]=sel;applyRet(t,sel.map(i=>PL[i]));onPre();refreshBg()}
 function toggleRet(id){const t=S.me,sel=S.retSel[t],p=PL[id],has=sel.includes(id);if(!has&&ownerOf(id)>=0&&ownerOf(id)!==t){S.retMsg=`${p.n} now belongs to ${TEAMS[ownerOf(id)][1]} after a trade.`;return renderRet()}
   const nl=has?sel.filter(x=>x!==id):[...sel,id],L=nl.map(i=>PL[i]);
   if(!has){if(S.mode==='mega'){const ck=retCheck(L);if(!ck.ok){S.retMsg=ck.msg;return renderRet()}}
@@ -1866,8 +1877,8 @@ function renderRet(){onPre();if(S.retMsg){const m=S.retMsg;setTimeout(()=>toast(
 const catOf=p=>p.role==='BOWL'?(p.type==='Spin'?'SPIN':'PACE'):p.role;
 const CT={BAT:6,WK:2,AR:5,PACE:5,SPIN:3},CATN={BAT:'batters',WK:'keepers',AR:'all-rounders',PACE:'pace bowlers',SPIN:'spinners'};
 const catN=(sq,k)=>sq.filter(([id])=>catOf(PL[id])===k).length;
-function tradeAfter(a,ga,b,gb,cash=0){const A=S.teams[a],B=S.teams[b],fa=ga.reduce((s,id)=>s+entry(a,id)[1],0),fb=gb.reduce((s,id)=>s+entry(b,id)[1],0);
-  const sqA=[...A.sq.filter(x=>!ga.includes(x[0])),...gb.map(id=>[id,entry(b,id)[1],'TRD'])],sqB=[...B.sq.filter(x=>!gb.includes(x[0])),...ga.map(id=>[id,entry(a,id)[1],'TRD'])];
+function tradeAfter(a,ga,b,gb,cash=0){const A=S.teams[a],B=S.teams[b],fa=ga.reduce((s,id)=>s+(entry(a,id)||[0,0])[1],0),fb=gb.reduce((s,id)=>s+(entry(b,id)||[0,0])[1],0);
+  const sqA=[...A.sq.filter(x=>!ga.includes(x[0])),...gb.map(id=>[id,(entry(b,id)||[0,0])[1],'TRD'])],sqB=[...B.sq.filter(x=>!gb.includes(x[0])),...ga.map(id=>[id,(entry(a,id)||[0,0])[1],'TRD'])];
   return{sqA,sqB,pA:r2(A.purse+fa-fb-cash),pB:r2(B.purse+fb-fa+cash)}}
 const isHum=t=>!!(S.hum&&t in S.hum)||(ON.host&&t===ON.team);
 const tLim=o=>isHum(o)&&(S.hum&&Object.keys(S.hum).length)?6:4;
@@ -1884,7 +1895,7 @@ function tradeWhy(a,ga,b,gb,cash=0){if(!ga.length&&!gb.length)return'Pick at lea
 function teamVal(t,sq,purse){let v=purse*.85;const c={};for(const[id]of sq){const p=PL[id],k=catOf(p);c[k]=(c[k]||0)+1;v+=priceOf(p)*(c[k]<=CT[k]?1.15:.55)}
   for(const k in CT)if((c[k]||0)<Math.min(CT[k],k==='WK'?1:2))v-=3;return v}
 function aiTradeReply(b,a,ga,gb,cash=0){const why=tradeWhy(a,ga,b,gb,cash);if(why)return why;
-  const icons=gb.filter(id=>entry(b,id)[1]>=14);if(icons.length){S.iconMood=S.iconMood||{};const key=twKey()+':'+b+':'+icons.join(',');if(S.iconMood[key]==null)S.iconMood[key]=Math.random()<.3;
+  const icons=gb.filter(id=>(entry(b,id)||[0,0])[1]>=14);if(icons.length){S.iconMood=S.iconMood||{};const key=twKey()+':'+b+':'+icons.join(',');if(S.iconMood[key]==null)S.iconMood[key]=Math.random()<.3;
     if(!S.iconMood[key])return`${TEAMS[b][1]} won't trade ${PL[icons[0]].n}. Not this time.`;
     const x0=tradeAfter(a,ga,b,gb,cash),g0=teamVal(b,x0.sqB,x0.pB)-teamVal(b,S.teams[b].sq,S.teams[b].purse);
     if(g0<0)return`${TEAMS[b][1]} might let ${PL[icons[0]].n} go, but only for a big return.`;return''}
@@ -1894,14 +1905,14 @@ function aiTradeReply(b,a,ga,gb,cash=0){const why=tradeWhy(a,ga,b,gb,cash);if(wh
 function doTrade(a,ga,b,gb,cash=0){const x=tradeAfter(a,ga,b,gb,cash);if(S.phase!=='post'){const A=S.teams[a],B=S.teams[b];A.adj=r2((A.adj||0)+x.pA-A.purse);B.adj=r2((B.adj||0)+x.pB-B.purse)}S.teams[a].sq=x.sqA;S.teams[b].sq=x.sqB;S.teams[a].purse=x.pA;S.teams[b].purse=x.pB;
   ga.forEach(id=>{if(S.retSel)S.retSel[a]=S.retSel[a].filter(i=>i!==id)});gb.forEach(id=>{if(S.retSel)S.retSel[b]=S.retSel[b].filter(i=>i!==id)});if(S.mode==='mega'&&S.phase!=='post')[a,b].forEach(t=>{const T=S.teams[t];T.rtm=Math.max(0,6-T.sq.filter(x=>x[2]==='RET').length)})}
 const tradeTxt=(a,ga,b,gb,cash=0)=>tradeTxt0(a,ga,b,gb)+(cash?` + ${fm(r2(Math.abs(cash)))} extra cash from ${TEAMS[cash>0?a:b][0]}`:'');
-const tradeTxt0=(a,ga,b,gb)=>{const nm=ids=>ids.map(id=>PL[id].n).join(' + ');const fa=ga.reduce((s,id)=>s+entry(a,id)[1],0),fb=gb.reduce((s,id)=>s+entry(b,id)[1],0);
+const tradeTxt0=(a,ga,b,gb)=>{const nm=ids=>ids.map(id=>PL[id].n).join(' + ');const fa=ga.reduce((s,id)=>s+((entry(a,id)||[0,0])[1]),0),fb=gb.reduce((s,id)=>s+((entry(b,id)||[0,0])[1]),0);
   if(!gb.length)return`${nm(ga)} to ${TEAMS[b][1]} for ${fm(r2(fa))} cash`;if(!ga.length)return`${nm(gb)} to ${TEAMS[a][1]} for ${fm(r2(fb))} cash`;
   return`${nm(ga)} ⇄ ${nm(gb)}${Math.abs(fa-fb)>.001?` (purse difference ${fm(r2(Math.abs(fa-fb)))})`:''}`};
 function genOffers(){const me=S.me,mine=S.teams[me].sq,stage=S.phase;
   for(const t of shuf(TEAMS.map((_,i)=>i).filter(i=>i!==me))){if(S.offers.filter(o=>o.status==='pending').length>=OFFN())break;
     const T=S.teams[t],want=Object.keys(CT).find(k=>catN(T.sq,k)<CT[k]&&catN(mine,k)>CT[k]-(stage==='ret'?5:0));if(!want)continue;
     const mp=shuf(mine.filter(([id,pr])=>catOf(PL[id])===want&&pr<14).map(x=>x[0]))[0];if(mp==null||S.offers.some(o=>o.status==='pending'&&o.get.includes(mp)))continue;
-    const fee=entry(me,mp)[1],myShort=Object.keys(CT).find(k=>catN(mine,k)<CT[k]&&k!==want);
+    const fee=(entry(me,mp)||[0,0])[1],myShort=Object.keys(CT).find(k=>catN(mine,k)<CT[k]&&k!==want);
     let give=[];if(myShort){const cand=T.sq.filter(([id,pr])=>catOf(PL[id])===myShort&&pr<14&&Math.abs(pr-fee)<=Math.max(1.5,fee*.5)).map(x=>x[0]);if(cand.length)give=[cand[0]]}
     if(!give.length&&T.purse-fee<0.3*Math.max(0,MINSQ-T.sq.length-1))continue;
     if(tradeWhy(t,give,me,[mp]))continue;
@@ -1925,7 +1936,7 @@ const twKey=()=>S.phase==='post'?'post':S.phase==='auction'?'brk'+(S.brk||0):'pr
 function openTrade(){
   if(S.phase==='lobby'&&S.mode==='mega'){setupMode('mega');S.retMsg='';renderRet();return}
   if(S.phase==='lobby'&&S.setupFor!==S.mode)setupMode(S.mode);
-  if((S.phase==='auction'&&!S.brkOpen)||S.mode==='mega')return;
+  if(S.mode==='mega')return toast('Trades are only allowed in a normal auction.');if(S.phase==='auction'&&!S.brkOpen)return toast('Trading opens at the next trade break, between sets.');
   const k=twKey();if(!S.twOpen[k]){S.twOpen[k]=1;if(!ON.follow&&!ON.guest){newWars();aiAiTrades();if(Math.random()<.3)iconOffer();genOffers();onTeams()}else{if(Math.random()<.3)iconOffer();genOffers()}}
   if(!S.tw||S.tw.ph!==k)S.tw={ph:k,other:(S.me+1)%10,give:[],get:[]};S.tw.msg='';
   renderTrade()}
@@ -1933,6 +1944,7 @@ function renderTrade(){const me=S.me,tw=S.tw,o=tw.other,M=S.teams[me],O=S.teams[
   const row=(t,[id,pr,how],sel,kind)=>{const p=PL[id];return`<button class="trow${sel?' on':''}" data-${kind}="${id}"><span class="ck">${sel?'✓':''}</span><span class="rn"><b>${NM(p)}</b><small>${roleEN(p)}${p.o?' · OS':''}${how==='RET'?' · retained':how==='TRD'?' · traded':''}</small></span><span class="rp">${fm(pr)}</span></button>`};
   const why=tw.pickN&&!tw.get.length?(tw.give.length||tw.cash?'':'Pick what you give, or add cash.'):tradeWhy(me,tw.give,o,tw.get,tw.cash),x=(tw.give.length||tw.get.length)&&!why&&!tw.pickN?tradeAfter(me,tw.give,o,tw.get,tw.cash):null;
   const kind=!tw.give.length&&tw.get.length?'Player for cash: you buy':!tw.get.length&&tw.give.length?'Player for cash: you sell':tw.give.length&&tw.get.length?'Player for player':'';
+  S.offers.forEach(f=>{if(f.status==='pending'&&(!f.give.every(id=>entry(f.from,id))||!f.get.every(id=>entry(me,id))))f.status='expired'});(S.wars||[]).forEach(w=>{if(!w.done&&!entry(w.from,w.pid)&&!ON.guest)w.done=1});
   const offers=S.offers.filter(f=>f.status==='pending').map((f,k)=>`<div class="offer">${crest(f.from)}<div><b>${f.icon?'⭐ Blockbuster offer: ':''}${TEAMS[f.from][1]} propose</b><small>${tradeTxt(f.from,f.give,me,f.get)}</small></div><button class="go sm" data-oacc="${S.offers.indexOf(f)}">Accept</button><button class="sm" data-odec="${S.offers.indexOf(f)}">Decline</button></div>`).join('');
   const log=S.trades.slice(0,12).map(r=>`<div class="tlog ${r.ok?'ok':'no'}"><b>${TEAMS[r.a][0]} ⇄ ${TEAMS[r.b][0]}</b> ${r.txt}<span>${r.status}</span></div>`).join('')||'<p class="mute">No trades yet.</p>';
   openModal(`<div class="shead"><h2>${twName()}</h2><button data-close>Close</button></div>
@@ -1941,19 +1953,19 @@ function renderTrade(){const me=S.me,tw=S.tw,o=tw.other,M=S.teams[me],O=S.teams[
    <h3 class="rh">Propose a trade</h3><div class="tteams">${TEAMS.map((tm,i)=>i===me?'':`<button class="tt${i===o?' on':''}" data-tother="${i}" style="--c:${tm[2]}">${crest(i)}<span>${tm[0]}</span></button>`).join('')}</div>
    <div class="tcols"><div><h4>You give (${M.sq.length}) · ${fm(M.purse)}</h4><div class="tlist">${M.sq.map(e=>row(me,e,tw.give.includes(e[0]),'tg')).join('')||'<p class="mute">No players yet.</p>'}</div></div>
    <div><h4>${TEAMS[o][1]} give (${O.sq.length}) · ${fm(O.purse)}</h4><div class="tlist">${O.sq.map(e=>row(o,e,tw.get.includes(e[0]),'tget')).join('')||'<p class="mute">No players yet.</p>'}</div></div></div>
-   <div class="tcash"><span>+ Cash in this deal</span><button data-tdir="pay" class="${tw.cash>=0?'on':''}">You pay</button><button data-tdir="get" class="${tw.cash<0?'on':''}">They pay you</button>
+   <div class="tcash"><span>+ Cash in this deal</span><button data-tdir="pay" class="${tw.dir!=='get'?'on':''}">You pay</button><button data-tdir="get" class="${tw.dir==='get'?'on':''}">They pay you</button>
      <button data-tcash="-1">−</button><input id="tCashIn" type="number" inputmode="decimal" min="0" max="60" step="0.5" value="${Math.abs(tw.cash)||''}" placeholder="0"><em>Cr</em><button data-tcash="1">+</button>
      <span class="tpk">Let ${TEAMS[o][0]} choose: ${[0,1,2,3,4].map(n=>`<button data-tpick="${n}" class="${tw.pickN===n?'on':''}">${n?n+' player'+(n>1?'s':''):'Off'}</button>`).join('')}</span></div>
    ${tw.counter?`<div class="tcounter"><b>${TEAMS[o][1]} counter:</b> ${tradeTxt(me,tw.counter.give,o,tw.counter.get,tw.counter.cash)}<span><button class="go sm" data-tcacc="1">Accept counter</button><button class="sm" data-tcdec="1">No thanks</button></span></div>`:''}
    <div class="tsum">${tw.pickN?`<b>You ask ${TEAMS[o][1]} to choose ${tw.pickN} player${tw.pickN>1?'s':''} to give you</b>`:kind?`<b>${kind}</b>`:`<span class="mute">Pick up to ${tLim(o)} players on each side. Add extra cash with − and +, or let them choose the players.</span>`}${x?`<div>After the trade: you ${x.sqA.length}/25, purse ${fm(x.pA)} · ${TEAMS[o][0]} ${x.sqB.length}/25, purse ${fm(x.pB)}</div>`:''}${why&&kind?`<div class="bad">${why}</div>`:''}${tw.msg?`<div class="${tw.ok?'okc':'bad'}">${tw.msg}</div>`:''}</div>
    <button class="go" id="tPropose" ${why&&!(tw.war&&tw.give.length+Math.abs(tw.cash||0)>0)?'disabled':''}>${tw.war?`Send trade-war offer for ${esc(PL[(S.wars||[]).find(w=>w.id===tw.war)?.pid??0].n)}`:`Propose to ${TEAMS[o][1]}`}</button>
    <h3 class="rh">Trade log</h3>${log}`)}
-function tradeClick(b){const tw=S.tw;tw.msg='';
+function tradeClick(b){const tw=S.tw;tw.msg='';if(b.dataset.tcash==null&&b.dataset.tdir==null)cashSync();
   if(b.dataset.tcash!=null){const sg=tw.cash<0||tw.dir==='get'?-1:1,v=Math.max(0,r2(Math.abs(tw.cash||0)+(+b.dataset.tcash)*.5));tw.cash=sg*v;tw.counter=null;return renderTrade()}
   if(b.dataset.tdir!=null){tw.dir=b.dataset.tdir;tw.cash=(tw.dir==='get'?-1:1)*Math.abs(tw.cash||0);tw.counter=null;return renderTrade()}
   if(b.dataset.tpick!=null){tw.pickN=+b.dataset.tpick;if(tw.pickN)tw.get=[];tw.counter=null;return renderTrade()}
   if(b.dataset.tcdec!=null){tw.counter=null;return renderTrade()}
-  if(b.dataset.tcacc!=null){const c=tw.counter;tw.counter=null;tw.give=c.give;tw.get=c.get;tw.cash=c.cash;tw.pickN=0;tw.forceOk=1;b={id:'tPropose',dataset:{}}}if(b.id==='tPropose'&&!tw.war&&tw.cash&&!tw.forceOk){if(!tw.cashOk){confirmCash(tw);return}tw.cashOk=0}if(ON.host)setTimeout(onTeams,0);if(b.id==='tPropose'&&onTradeProp(tw)){renderTrade();return}
+  if(b.dataset.tcacc!=null){const c=tw.counter;tw.counter=null;tw.give=c.give;tw.get=c.get;tw.cash=c.cash;tw.dir=c.cash<0?'get':'pay';tw.pickN=0;tw.forceOk=1;b={id:'tPropose',dataset:{}}}if(b.id==='tPropose'&&!tw.war&&tw.cash&&!tw.forceOk){if(!tw.cashOk){confirmCash(tw);return}tw.cashOk=0}if(ON.host)setTimeout(onTeams,0);if(b.id==='tPropose'&&onTradeProp(tw)){renderTrade();return}
   if(b.dataset.wjoin!=null){const w=(S.wars||[]).find(x=>x.id===b.dataset.wjoin);if(w){tw.other=w.from;tw.get=[w.pid];tw.war=w.id;tw.pickN=0;tw.counter=null;tw.msg='Pick what you offer (players and/or cash). The computer takes the best offer when the timer ends.'}return renderTrade()}
   if(b.dataset.tother!=null){tw.war=null;tw.other=+b.dataset.tother;tw.get=[];tw.counter=null;tw.pickN=0;tw.cash=0;return renderTrade()}
   if(b.dataset.tg!=null){const id=+b.dataset.tg;tw.give=tw.give.includes(id)?tw.give.filter(x=>x!==id):tw.give.length<tLim(tw.other)?[...tw.give,id]:(toast(`Max ${tLim(tw.other)} players per side in this trade.`),tw.give);return renderTrade()}
@@ -1978,9 +1990,9 @@ function confirmCash(tw){const o=tw.other,me=S.me,c=tw.cash,get=tw.pickN?[]:tw.g
 function aiChoose(b,n,a,ga,cash){const B=S.teams[b];let best=null,bv=-1e9;const pool=B.sq.filter(([id,pr])=>pr<14);
   for(let k=0;k<60;k++){const pick=shuf(pool).slice(0,n).map(x=>x[0]);if(pick.length<n)break;if(tradeWhy(a,ga,b,pick,cash))continue;const x=tradeAfter(a,ga,b,pick,cash),v=teamVal(b,x.sqB,x.pB);if(v>bv){bv=v;best=pick}}return best}
 /* the extra cash the computer would want to say yes, or null */
-function aiCounter(b,a,ga,gb,cash){if(!gb.length&&!ga.length)return null;if(gb.some(id=>entry(b,id)&&entry(b,id)[1]>=14)&&Math.random()<.5)return null;
+function aiCounter(b,a,ga,gb,cash){if(!gb.length&&!ga.length)return null;if(gb.some(id=>entry(b,id)&&(entry(b,id)||[0,0])[1]>=14)&&Math.random()<.5)return null;
   for(let c=cash+.5;c<=cash+15;c=r2(c+.5)){if(tradeWhy(a,ga,b,gb,c))return null;const x=tradeAfter(a,ga,b,gb,c);if(teamVal(b,x.sqB,x.pB)-teamVal(b,S.teams[b].sq,S.teams[b].purse)>=.25)return r2(Math.ceil((c+Math.random()*.6)*2)/2)}return null}
-const refreshBg=()=>{if(ON.host&&!ON.started){const m=$('modal').hidden;onLobbyHost();$('modal').hidden=m;return}if(ON.guest&&!ON.follow&&S.phase==='pre')return guestWait();if(S.phase==='ret')renderRetBg();else if(S.phase==='post')renderPostBg();else if(S.phase==='lobby'){const m=$('modal').hidden;renderLobby();$('modal').hidden=m}else if(S.phase==='auction')renderPanel()};
+const refreshBg=()=>{if(ON.host&&!ON.started&&S.phase!=='ret'){const m=$('modal').hidden;onLobbyHost();$('modal').hidden=m;return}if(ON.guest&&!ON.follow&&S.phase==='pre')return guestWait();if(S.phase==='ret')renderRetBg();else if(S.phase==='post')renderPostBg();else if(S.phase==='lobby'){const m=$('modal').hidden;renderLobby();$('modal').hidden=m}else if(S.phase==='auction')renderPanel()};
 const renderRetBg=()=>{const m=$('modal').hidden;renderRet();$('modal').hidden=m};
 const renderPostBg=()=>{const m=$('modal').hidden;renderPost();$('modal').hidden=m};
 /* ---------- end of auction: fill squads to 18, then a post-auction window ---------- */
@@ -2154,7 +2166,7 @@ function closeModal(){$('modal').hidden=true}
 function openHub(tab='purse'){
   const tabs=[['purse','Purses'],['teams','Teams'],['ret','Retained'],['players','Players'],['squad','My squad'],['sales','Sales'],['trades','Trades'],['rules','Rules']];let body='';
   if(tab==='ret')body=TEAMS.map((tm,i)=>`<details class="rteam" style="--c:${tm[2]}" ${i===S.me?'open':''}><summary>${crest(i)}<b>${tm[1]}${i===S.me?' (you)':''}</b><span>${S.teams[i].sq.filter(x=>x[2]==='RET').length} retained</span></summary>${retList(i)}</details>`).join('');
-  if(tab==='trades')body=(S.mode==='mega'?`<p class="note">Trades are only allowed in a normal auction. In a mega auction, squads are built through retentions, RTM cards and bidding.</p>`:S.phase==='auction'?`<p class="note">The trading window is closed while the auction is on. It opens again when the auction ends, before the season's matches.</p>`:`<button class="twcard" data-tw="1"><b>⇄ Open the ${twName().toLowerCase()}</b><span>Propose swaps or cash deals, and answer offers from other teams.</span></button>`)+((S.trades||[]).map(r=>`<div class="tlog ${r.ok?'ok':'no'}"><b>${TEAMS[r.a][0]} ⇄ ${TEAMS[r.b][0]}</b> ${r.txt}<span>${r.status}</span></div>`).join('')||'<p class="mute">No trades yet.</p>');
+  if(tab==='trades')body=(S.mode==='mega'?`<p class="note">Trades are only allowed in a normal auction. In a mega auction, squads are built through retentions, RTM cards and bidding.</p>`:S.phase==='auction'&&!S.brkOpen?`<p class="note">Trading opens at every trade break (between sets) and again when the auction ends.</p>`:`<button class="twcard" data-tw="1"><b>⇄ Open the ${twName().toLowerCase()}</b><span>Propose swaps or cash deals, and answer offers from other teams.</span></button>`)+((S.trades||[]).map(r=>`<div class="tlog ${r.ok?'ok':'no'}"><b>${TEAMS[r.a][0]} ⇄ ${TEAMS[r.b][0]}</b> ${r.txt}<span>${r.status}</span></div>`).join('')||'<p class="mute">No trades yet.</p>');
   if(tab==='purse'){const tot=S.teams.reduce((s,t)=>s+t.purse,0),order=TEAMS.map((_,i)=>i).sort((a,b)=>S.teams[b].purse-S.teams[a].purse);
     body=`<p class="mute" style="margin:0">Money left across all 10 teams</p><div class="total">${fm(r2(tot))}</div><p class="mute" style="margin:0 0 12px">${fm(r2(TEAMS.length*PURSE-tot))} spent · tap a team for its squad</p>${order.map(i=>{const T=S.teams[i],c=counts(i);return`<button class="pbr" data-team="${i}" style="--c:${TEAMS[i][2]}"><div class="top"><span>${crest(i)} ${TEAMS[i][1]}${i===S.me?' (you)':''}</span><span class="r">${fm(T.purse)}</span></div><div class="bar"><i style="width:${T.purse/PURSE*100}%"></i></div><small>Spent ${fm(r2(PURSE-T.purse))} · ${T.sq.length}/${MAXSQ} players · ${c.os}/${MAXOS} overseas · RTM ${T.rtm}</small></button>`}).join('')}`}
   if(tab==='teams')body=TEAMS.map((_,i)=>i).sort((a,b)=>S.teams[b].purse-S.teams[a].purse).map(i=>{const T=S.teams[i],c=counts(i),nd=needOf(i).filter(x=>x[1]<x[2]).map(x=>`${x[0]} +${x[2]-x[1]}`).join(' · ')||'Balanced',lb=S.log.find(x=>x[1]===i);return`<button class="pbr" data-team="${i}" style="--c:${TEAMS[i][2]}"><div class="top"><span>${crest(i)} ${TEAMS[i][1]}${i===S.me?' (you)':''}</span><span class="r">${fm(T.purse)}</span></div><small>${MAXSQ-T.sq.length} slots open · ${MAXOS-c.os} overseas left · ${T.sq.length} in squad · RTM ${T.rtm}</small><div class="ndl">Needs: ${nd}</div><small>Last buy: ${lb?`${PL[lb[0]].n}, ${fm(lb[2])}`:'none yet'}</small></button>`}).join('');
@@ -2841,6 +2853,7 @@ function hostReq(key,q){let ch=0,t=ON.asg[key];
     else if(r.k==='trade')hostTrade(t,r.give||[],+r.o,r.get||[],+r.cash||0,+r.pickN||0,!!r.force);
     else if(r.k==='tans')tradeAnswer(r.id,!!r.ok,r.pick,r.counter);
     else if(r.k==='vote'){ON.votes[t]=r.v==='mega'?'mega':'mini';if(!ON.started)onLobbyHost()}
+    else if(r.k==='ret')hostRet(t,r.ids);
     else if(r.k==='war')warBid(t,r.id,r.give||[],+r.cash||0);
     else if(r.k==='acc')offerTaken(t,+r.from,r.give||[],r.get||[]);
     else if(r.k==='sync'&&ON.initData)sendAll({e:'init',d:ON.initData});}
@@ -2970,7 +2983,7 @@ function guestEv(o){if(!o||!o.e||ON.team<0)return;if(o.n)ON.lastN=o.n;
   else if(o.e==='g1'){c&&!c.sold&&goingOnce()}else if(o.e==='g2'){c&&!c.sold&&goingTwice()}
   else if(o.e==='sold'){if(c&&!c.sold&&S.qi===o.qi)award(o.t,o.price,o.how,o.f)}
   else if(o.e==='fin'){stopLoop();amb(false);hush();S.cur=null;S.teams=o.teams;S.trades=o.trades;S.phase='post';renderPost()}
-  else if(o.e==='teams'){S.teams=o.teams;S.trades=o.trades;if(!$('sPost').hidden)renderPost();if(!$('modal').hidden)try{renderTrade()}catch(e){}}
+  else if(o.e==='teams'){S.teams=o.teams;S.trades=o.trades;if(!$('sPost').hidden)renderPost();if(S.phase==='auction'&&S.cur)try{renderPanel()}catch(e){}if(!$('modal').hidden)try{renderTrade()}catch(e){}}
   else if(o.e==='tres'&&o.to===ON.team){toast(o.msg);if(S.tw){S.tw.msg=o.msg;S.tw.ok=o.ok;if(o.ok){S.tw.give=[];S.tw.get=[]}}if(!$('modal').hidden)try{renderTrade()}catch(e){}}
   else if(o.e==='ask'&&o.to===ON.team){askCard(`${(S.hum&&S.hum[o.from])||TEAMS[o.from][0]} (${TEAMS[o.from][0]}) offers you a trade`,o.txt,ok=>sendHost({k:'tans',id:o.id,ok}))}
   else if(o.e==='brk'){if(o.on){S.brk=o.k;S.brkOpen=true;S.cur=null;hush();brkBar();openTrade()}else{S.brkOpen=false;closeModal();brkBar()}}}
@@ -2996,10 +3009,14 @@ function guestWait(){const t=ON.team;if(t<0||ON.follow||$('sOn').hidden&&!$('mod
   const T=S.teams[t],os=T.sq.filter(([id])=>PL[id].o).length,keepY=!$('sOn').hidden?scrollY:0;
   onScreen(`<h2>You are ${TEAMS[t][1]}</h2><p class="mute">The host is choosing the settings. You can trade now, before the auction starts.</p>
    ${voteBox()}<div class="box"><h3>Auction settings (chosen by the host)</h3><p>${esc(ON.cfg||'')}</p></div>
-   <button class="twcard" id="onTw"><b>⇄ Trading window</b><span>Swap players with any team, or buy and sell for cash. Computer teams and your friends can accept or decline.</span></button>
+   ${S.mode==='mega'?'':`<button class="twcard" id="onTw"><b>⇄ Trading window</b><span>Swap players with any team, or buy and sell for cash. Computer teams and your friends can accept or decline.</span></button>`}
+   ${(()=>{const mega=S.mode==='mega',sel=retSelOf(t),L=sel.map(i=>PL[i]),pr=mega?retPrices(L):null,ck=mega?retCheck(L):null,ros=roster26(t);
+     return`<div class="box"><h3>${mega?'Your retentions':'Keep or release your players'}</h3><p class="mute" style="margin:0 0 8px">${mega?'Tap a player to retain him (✓) or release him back to the auction. Up to 6: at most 5 capped, 2 uncapped Indians, 3 overseas.':'Tap a player to keep (✓) or release him into the auction.'} The computer decides for its own teams.</p>
+     <div class="rsum"><div><b>${sel.length}/${mega?6:25}</b>${mega?'retained':'kept'}</div><div><b>${fm(T.purse)}</b>purse left</div>${mega?`<div><b>${T.rtm}</b>RTM cards</div>`:''}</div>${mega?`<p class="rck ${ck.ok?'ok':'bad'}">${ck.combo}</p>`:''}
+     <div class="rlist">${ros.map(p=>{const ow=ownerOf(p.i);return ow>=0&&ow!==t?'':retRow(p,sel.includes(p.i),mega?(pr[p.i]??retPrices([...L,p])[p.i]):priceOf(p),false)}).join('')}</div></div>`})()}
    <div class="box"><h3>${TEAMS[t][0]} · ${T.sq.length}/25 players · ${os}/8 overseas · ${fm(T.purse)} left</h3>${T.sq.map(([id,pr])=>`<div class="row"><span>${NM(PL[id])} <span class="mute">· ${PL[id].role}</span></span><span>${fm(pr)}</span></div>`).join('')}</div>`);
   if(keepY)scrollTo(0,keepY)}
-function onPre(){if(!ON.host||!(ON.started||ON.modeSet))return;if(S.mode==='mega'){sendAll({e:'nopre',cfg:cfgTxt()});return}
+function onPre(){if(!ON.host||!(ON.started||ON.modeSet))return;
   sendAll({e:'pre',teams:S.teams,mode:S.mode,prev:S.prev,trades:S.trades||[],hum:{...S.hum,[ON.team]:ON.taken[ON.team]},cfg:cfgTxt()})}
 document.addEventListener('click',e=>{if(e.target.closest('#onTw'))openTrade()});
 
@@ -3025,7 +3042,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-vote],[dat
   else if(ON.host&&!ON.started){if(ON.modeSet&&ON.modeSet!==b.dataset.hmode&&ON.modeSet==='mini'&&(S.trades||[]).length&&!confirm('Switching resets the squads and cancels the trades made so far. Switch?'))return;hostMode(b.dataset.hmode)}});
 
 
-document.addEventListener('change',e=>{if(e.target.id!=='tCashIn'||!S.tw)return;const v=Math.max(0,Math.min(60,r2(Math.round((+e.target.value||0)*4)/4)));S.tw.cash=(S.tw.dir==='get'?-1:1)*v;S.tw.counter=null;renderTrade()});
+const cashSync=()=>{const e=$('tCashIn');if(!e||!S.tw)return;const v=Math.max(0,Math.min(60,r2(Math.round((+e.value||0)*4)/4)));S.tw.cash=(S.tw.dir==='get'?-1:1)*v};let cashT=0;
+document.addEventListener('input',e=>{if(e.target.id!=='tCashIn'||!S.tw)return;cashSync();S.tw.counter=null});
+document.addEventListener('change',e=>{if(e.target.id!=='tCashIn'||!S.tw)return;cashSync();S.tw.counter=null;clearTimeout(cashT);cashT=setTimeout(()=>{if(!$('modal').hidden&&document.activeElement!==$('tCashIn'))renderTrade()},400)});
 
 /* ---------- trade wars: a computer team puts a player up, online players bid, best offer for that team wins ---------- */
 const WARMS=45000;
@@ -3051,7 +3070,9 @@ function warTick(){if(!ON.host||!S.wars)return;const now=Date.now();for(const w 
       for(const k in w.bids){const t=+k;const msg=t===best?`You won the trade war for ${nm}! ${txt}`:`${TEAMS[best][0]} won the trade war for ${nm}.`;if(t===ON.team){toast(msg);if(S.tw){S.tw.msg=msg;S.tw.ok=t===best}}else sendAll({e:'tres',to:t,ok:t===best,msg})}}
     else{for(const k in w.bids){const t=+k,msg=`${TEAMS[w.from][1]} kept ${nm}. No offer was good enough.`;if(t===ON.team)toast(msg);else sendAll({e:'tres',to:t,ok:false,msg})}}
     onTeams();sendWars();if(!$('sOn').hidden&&!ON.started)onLobbyHost()}}
-setInterval(()=>{if(ON.host){warTick();if(S.wars&&S.wars.some(w=>!w.done)&&Date.now()-(ON.warT||0)>5000){ON.warT=Date.now();sendWars()}}},1000);
+setInterval(()=>{if(ON.host){warTick();{const open=S.mode!=='mega'&&S.hum&&Object.keys(S.hum).length&&(S.brkOpen||S.phase==='post'||(ON.modeSet&&!ON.started)),act=(S.wars||[]).filter(w=>!w.done),sig=act.map(w=>w.id+':'+(w.n||0)).join();
+    if(open&&!act.length){if(!ON.nextWar)ON.nextWar=Date.now()+15000;else if(Date.now()>ON.nextWar){ON.nextWar=0;newWars()}}else ON.nextWar=0;
+    if(sig!==ON.warSig){ON.warSig=sig;ON.warT=Date.now();sendWars()}}if(S.wars&&S.wars.some(w=>!w.done)&&Date.now()-(ON.warT||0)>5000){ON.warT=Date.now();sendWars()}}},1000);
 
 /* ---------- trade breaks between sets (normal auction) ---------- */
 function needBreak(){if(S.mode==='mega'||ON.follow||S.qi>=S.queue.length||S.qi<1)return false;return setOf(PL[S.queue[S.qi]])!==setOf(PL[S.queue[S.qi-1]])}
@@ -3089,7 +3110,7 @@ document.addEventListener('click',e=>{
   if(b=q('[data-seat]')){S.seat=b.dataset.seat;return renderLobby()}
   if(b=q('[data-comm]')){S.comm=b.dataset.comm;return renderLobby()}
   if(b=q('[data-mode]')){if(ON.host&&ON.modeSet){if(b.dataset.mode!==ON.modeSet)toast('The auction type was chosen in the waiting room.');return renderLobby()}S.mode=b.dataset.mode;setupMode(S.mode);return renderLobby()}
-  if(b=q('[data-ret]'))return toggleRet(+b.dataset.ret);
+  if(b=q('[data-ret]'))return ON.guest&&!ON.follow&&ON.pre?guestRet(+b.dataset.ret):toggleRet(+b.dataset.ret);
   if(b=q('[data-fill]'))return fillPick(+b.dataset.fill);
   if(b=q('[data-tother],[data-tg],[data-tget],[data-oacc],[data-odec],[data-tcash],[data-tdir],[data-tpick],[data-wjoin],[data-tcacc],[data-tcdec],#tPropose'))return tradeClick(b);
   if(b=q('[data-hub]'))return openHub(b.dataset.hub);
