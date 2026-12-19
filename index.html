@@ -1637,7 +1637,7 @@ function openingShow(){
 function openingEnd(){opT.forEach(clearTimeout);opT=[];const el=$('opening');if(el.hidden)return;el.hidden=true;if(S.phase==='auction'&&!S.cur&&!ON.follow){openLot(false,SAY().welcome(S.me));renderPanel()}}
 function openLot(fast,pre){
   if(S.qi>=S.queue.length){finish();return}
-  const p=P();if(!ON.follow)onEvt({e:'lot',qi:S.qi,f:!!fast,pre:pre||''});
+  const p=P();if(!ON.follow)onEvt({e:'lot',qi:S.qi,f:!!fast,pre:pre||'',w:pre&&pre===SAY().welcome(S.me)?1:0});
   const c=S.cur={bid:p.b,leader:-1,out:!!canTake(S.me,p,p.b),passed:false,sold:null,bids:0,rtm:null,last:{},hist:[],bh:[],phase:fast?'bid':'intro',t0r:performance.now(),spoke:false,spokeAt:0,lastAt:clk,lastR:performance.now(),nextAi:clk+1,g1:false,g2:false,g1At:0,g2At:0,g1R:0,g2R:0,soldAt:0,soldR:0,bAll:false,bWar:-99,ms:0,duels:{},vals:TEAMS.map((_,i)=>i===S.me||(S.hum&&i in S.hum)?0:Math.random()<interest(i,p)?worth(i,p):0)};
   c.revealed=!!fast;
   if(fast)return;
@@ -2866,7 +2866,7 @@ function guestEv(o){if(!o||!o.e||ON.team<0)return;if(o.n)ON.lastN=o.n;
     S.hum={...d.hum};delete S.hum[ON.team];S.hum[d.me]=d.names[d.me]||'Host';PURSE=S.mode==='mega'?150:120;
     ac();hush();closeModal();show('sGame');ensure3D();amb(true);renderPanel();startLoop();if(d.qi>0||ON.pendLot!=null)guestLot(ON.pendLot??d.qi,false);else openingShow();return}
   if(!ON.follow)return;const c=S.cur;
-  if(o.e==='lot'){ON.pendLot=null;guestLot(o.qi,o.f,o.pre)}
+  if(o.e==='lot'){ON.pendLot=null;guestLot(o.qi,o.f,o.w?SAY().welcome(S.me):o.pre)}
   else if(o.e==='rev'){c&&reveal()}
   else if(o.e==='beg'){c&&beginBidding()}
   else if(o.e==='bid'){if(!c||c.sold)return;if(c.phase==='draw'||c.phase==='intro')beginBidding();const prev=c.bid;c.bid=o.bid;c.leader=o.t;c.bids++;c.last[o.t]=o.bid;c.hist.push(o.t);onBid(o.t,true,prev);updatePanel()}
