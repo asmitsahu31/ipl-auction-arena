@@ -2784,7 +2784,7 @@ const cfgTxt=()=>`${S.mode==='mega'?'Mega auction':'Normal auction'} · ${S.comm
 
 /* ---------- host ---------- */
 async function onHost(t){if(!needName())return;const code=Math.random().toString(36).slice(2,8).toUpperCase().replace(/[^A-Z0-9]/g,'X').padEnd(6,'7');
-  Object.assign(ON,{host:true,follow:false,code,team:t,taken:{[t]:ON.name},asg:{},rq:{},conns:{}});S.hum={};
+  Object.assign(ON,{host:true,follow:false,code,team:t,taken:{[t]:ON.name},asg:{},rq:{},conns:{},votes:{},modeSet:''});startHb();S.hum={};
   onErr('Creating room… this can take a few seconds',1);
   const G=await rmOpen(code);
   if(G){ON.mode='room';ON.G=G;G.onPeers(ch=>{let lob=0;for(const p of ch.peers){if(p.sameTab)continue;const q=p.presence||{};if(!q.g)continue;lob|=hostReq(p.peer,q)}
@@ -2806,18 +2806,25 @@ function hostReq(key,q){let ch=0,t=ON.asg[key];
     if(r.k==='bid')rBid(t);
     else if(r.k==='trade')hostTrade(t,r.give||[],+r.o,r.get||[]);
     else if(r.k==='tans')tradeAnswer(r.id,!!r.ok);
+    else if(r.k==='vote'){ON.votes[t]=r.v==='mega'?'mega':'mini';if(!ON.started)onLobbyHost()}
     else if(r.k==='acc')offerTaken(t,+r.from,r.give||[],r.get||[]);
     else if(r.k==='sync'&&ON.initData)sendAll({e:'init',d:ON.initData});}
   return ch}
 function onLobbyHost(){if(ON.started)return;const n=Object.keys(ON.taken).length;
   onScreen(`<h2>Room code: <span class="oncode">${ON.code}</span></h2><p class="mute">Send this code to your friends. They open the game, choose Version 3, type their name and join with it.</p>
   <div class="box"><h3>Players (${n})</h3>${Object.entries(ON.taken).map(([t,w])=>`<div class="row"><span>${crest(+t)} ${TEAMS[t][1]}</span><span>${esc(w)}${+t===ON.team?' (host)':''}</span></div>`).join('')}<p class="note">Teams nobody picks are played by the computer. Only you choose the auction settings.</p></div>
-  <div class="tools"><button class="go" id="onGo">Choose settings and start</button><button id="onLeave">Close room</button></div>`)}
+  <div class="box"><h3>Mega or Normal auction?</h3>${(()=>{const v=Object.values(ON.votes||{}),m=v.filter(x=>x==='mega').length,n=v.filter(x=>x==='mini').length;return`<p class="mute">Friends' votes: Mega ${m} · Normal ${n}. You decide.</p>`})()}
+   <div class="v2btns"><button data-hmode="mega" class="${ON.modeSet==='mega'?'go':''}">Mega auction</button><button data-hmode="mini" class="${ON.modeSet==='mini'?'go':''}">Normal auction</button></div>
+   ${ON.modeSet?`<p class="note">${ON.modeSet==='mega'?'Mega auction chosen. Retentions come next, no trading.':'Normal auction chosen. Everyone can trade now.'}</p>`:''}</div>
+  ${ON.modeSet==='mini'?'<button class="twcard" id="onTw"><b>⇄ Trading window</b><span>Trade with friends and computer teams before the auction.</span></button>':''}
+  <div class="tools"><button class="go" id="onGo" ${ON.modeSet?'':'disabled'}>${ON.modeSet?'Choose other settings and start':'Pick Mega or Normal first'}</button><button id="onLeave">Close room</button></div>`)}
+function startHb(){clearInterval(ON.hb);ON.hb=setInterval(()=>{if(!ON.host)return clearInterval(ON.hb);hostPresence();if((S.phase==='ret'||ON.modeSet&&!ON.started)&&Date.now()-(ON.preT||0)>4000){ON.preT=Date.now();onPre()}if(ON.mode==='room'&&ON.G)for(const p of ON.G.peers()){if(!p.sameTab&&p.presence&&p.presence.g)hostReq(p.peer,p.presence)}},700)}
+function hostMode(v){S.me=ON.team;S.mode=v;setupMode(v);S.phase='lobby';ON.modeSet=v;sendAll({e:'mode',v,cfg:cfgTxt()});if(v==='mega')sendAll({e:'nopre',cfg:cfgTxt()});else{ON.preT=Date.now();onPre()}onLobbyHost()}
 function onStart(){ON.started=true;S.hum={};for(const k in ON.asg)S.hum[ON.asg[k]]=ON.taken[ON.asg[k]];show('sPick');const b=document.querySelector(`[data-pick="${ON.team}"]`);b&&b.click();
-  clearInterval(ON.hb);ON.hb=setInterval(()=>{hostPresence();if(S.phase==='ret'&&Date.now()-(ON.preT||0)>4000){ON.preT=Date.now();onPre()}if(ON.mode==='room'&&ON.G)for(const p of ON.G.peers()){if(!p.sameTab&&p.presence&&p.presence.g)hostReq(p.peer,p.presence)}},700)}
+  startHb()}
 function rBid(t){const c=S.cur;if(!c||c.phase!=='bid'||c.sold||c.rtm||c.leader===t)return;const p=P(),n=nb();if(canTake(t,p,n))return;const prev=c.bid;c.bid=n;c.leader=t;c.bids++;c.last[t]=n;c.hist.push(t);onBid(t,true,prev);updatePanel()}
 /* hooks the host's auction calls so every friend sees the same step */
-const hostOn=()=>ON.host&&ON.started&&(ON.mode==='room'||Object.keys(ON.conns).length);
+const hostOn=()=>ON.host&&(ON.mode==='room'||Object.keys(ON.conns).length);
 function onEvt(o){if(hostOn())sendAll(o)}
 function onInit(){if(!ON.host||!ON.started)return;const d={me:ON.team,hum:S.hum,names:ON.taken,mode:S.mode,comm:S.comm,ord:S.ord,seat:S.seat,teams:S.teams,queue:S.queue,qi:S.qi,layout:S.layout,slots:S.slots,prev:S.prev,speed:S.speed};
   ON.initData=d;ON.initId=Math.random().toString(36).slice(2,8);d.id=ON.initId;sendAll({e:'init',d})}
@@ -2866,7 +2873,7 @@ async function onJoin(){if(!needName())return;const code=($('onCode').value||'')
     cn.on('close',()=>onScreen(`<h2>Disconnected</h2><p class="mute">The host closed the room.</p><div class="tools"><button id="onHomeB">Back</button></div>`))})}
 function guestPick(taken,msg){const tk=new Set(taken);onScreen(`<h2>Room ${ON.code}</h2><p class="mute">${esc(msg||`Hi ${ON.name}! Pick your team. Teams already taken are locked.`)}</p><div class="onteams">${TEAMS.map((t,i)=>`<button data-onpick="${i}" ${tk.has(i)?'disabled':''} style="--c:${t[2]}">${crest(i)}<b>${t[0]}</b></button>`).join('')}</div><p class="onmsg" id="onMsg"></p>`)}
 function guestOk(t){ON.team=t;guestWait()}
-function guestWait0(t){onScreen(`<h2>You are ${TEAMS[t][1]}</h2><p class="mute">Waiting for the host to start the auction…</p><div class="box"><h3>Auction settings (chosen by the host)</h3><p>${esc(ON.cfg||'Not chosen yet')}</p></div>`)}
+function guestWait0(t){onScreen(`<h2>You are ${TEAMS[t][1]}</h2><p class="mute">Waiting for the host to start the auction…</p>${voteBox()}<div class="box"><h3>Auction settings (chosen by the host)</h3><p>${esc(ON.cfg||'Not chosen yet')}</p></div>`)}
 /* replay one host step */
 function guestEv(o){if(!o||!o.e||ON.team<0)return;if(o.n)ON.lastN=o.n;
   if(o.e==='init'){const d=o.d;if(ON.follow&&ON.initId===d.id)return;ON.initId=d.id;ON.follow=true;VER=1;
@@ -2876,6 +2883,7 @@ function guestEv(o){if(!o||!o.e||ON.team<0)return;if(o.n)ON.lastN=o.n;
   if(o.e==='ask'&&o.to===ON.team){askCard(`${(S.hum&&S.hum[o.from])||TEAMS[o.from][0]} (${TEAMS[o.from][0]}) offers you a trade`,o.txt,ok=>sendHost({k:'tans',id:o.id,ok}));return}
   if(o.e==='tres'&&o.to===ON.team){toast(o.msg);if(S.tw){S.tw.msg=o.msg;S.tw.ok=o.ok;if(o.ok){S.tw.give=[];S.tw.get=[]}}if(!$('modal').hidden)try{renderTrade()}catch(e){}return}
   if(o.e==='pre'&&!ON.follow){Object.assign(S,{teams:o.teams,mode:o.mode,prev:o.prev||S.prev,me:ON.team,phase:'pre',trades:o.trades||[],offers:S.offers||[],twOpen:S.twOpen||{}});S.hum={...o.hum};delete S.hum[ON.team];PURSE=S.mode==='mega'?150:120;ON.pre=1;ON.cfg=o.cfg||ON.cfg;guestWait();return}
+  if(o.e==='mode'){ON.modeV=o.v;ON.cfg=o.cfg||ON.cfg;if(o.v==='mega'){ON.pre=0}if(!ON.follow)guestWait();return}
   if(o.e==='nopre'&&!ON.follow){ON.pre=0;ON.cfg=o.cfg||ON.cfg;guestWait();return}
   if(!ON.follow&&ON.pre&&(o.e==='teams'||o.e==='tres'||o.e==='ask')){
     if(o.e==='teams'){S.teams=o.teams;S.trades=o.trades;guestWait();if(!$('modal').hidden)try{renderTrade()}catch(e){}}
@@ -2914,11 +2922,11 @@ function guestWait(){const t=ON.team;if(t<0||ON.follow||$('sOn').hidden&&!$('mod
   if(!ON.pre||!S.teams||!S.teams[t])return guestWait0(t);
   const T=S.teams[t],os=T.sq.filter(([id])=>PL[id].o).length,keepY=!$('sOn').hidden?scrollY:0;
   onScreen(`<h2>You are ${TEAMS[t][1]}</h2><p class="mute">The host is choosing the settings. You can trade now, before the auction starts.</p>
-   <div class="box"><h3>Auction settings (chosen by the host)</h3><p>${esc(ON.cfg||'')}</p></div>
+   ${voteBox()}<div class="box"><h3>Auction settings (chosen by the host)</h3><p>${esc(ON.cfg||'')}</p></div>
    <button class="twcard" id="onTw"><b>⇄ Trading window</b><span>Swap players with any team, or buy and sell for cash. Computer teams and your friends can accept or decline.</span></button>
    <div class="box"><h3>${TEAMS[t][0]} · ${T.sq.length}/25 players · ${os}/8 overseas · ${fm(T.purse)} left</h3>${T.sq.map(([id,pr])=>`<div class="row"><span>${NM(PL[id])} <span class="mute">· ${PL[id].role}</span></span><span>${fm(pr)}</span></div>`).join('')}</div>`);
   if(keepY)scrollTo(0,keepY)}
-function onPre(){if(!ON.host||!ON.started)return;if(S.mode==='mega'){sendAll({e:'nopre',cfg:cfgTxt()});return}
+function onPre(){if(!ON.host||!(ON.started||ON.modeSet))return;if(S.mode==='mega'){sendAll({e:'nopre',cfg:cfgTxt()});return}
   sendAll({e:'pre',teams:S.teams,mode:S.mode,prev:S.prev,trades:S.trades||[],hum:{...S.hum,[ON.team]:ON.taken[ON.team]},cfg:cfgTxt()})}
 document.addEventListener('click',e=>{if(e.target.closest('#onTw'))openTrade()});
 
@@ -2935,6 +2943,13 @@ function extraOffers(){const me=S.me,mine=S.teams[me].sq;for(let k=0;k<60&&S.off
     const c=shuf(T.sq.filter(([id,pr])=>pr<14&&Math.abs(pr-m[1])<=Math.max(1.5,m[1]*.5)).map(x=>x[0]));const give=c.length?[c[0]]:[];
     const o={from:t,give,get:[m[0]],status:'pending',stage:S.phase};if(!give.length&&Math.random()<.5)continue;if(tradeWhy(t,o.give,me,o.get))continue;
     if(teamVal(t,tradeAfter(t,o.give,me,o.get).sqA,tradeAfter(t,o.give,me,o.get).pA)<teamVal(t,T.sq,T.purse)-1.5)continue;S.offers.push(sweeten(o))}}
+
+
+function voteBox(){if(ON.modeV)return`<div class="box"><h3>Auction type</h3><p><b>${ON.modeV==='mega'?'Mega auction':'Normal auction'}</b> chosen by the host.${ON.modeV==='mega'?' No trading in a Mega auction.':''}</p></div>`;
+  return`<div class="box"><h3>Vote: Mega or Normal auction?</h3><p class="mute">The host sees the votes and makes the final choice.</p><div class="v2btns"><button data-vote="mega" class="${ON.myVote==='mega'?'go':''}">Mega auction</button><button data-vote="mini" class="${ON.myVote==='mini'?'go':''}">Normal auction</button></div></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vote],[data-hmode]');if(!b)return;
+  if(b.dataset.vote){ON.myVote=b.dataset.vote;sendHost({k:'vote',v:ON.myVote});guestWait();toast('Vote sent')}
+  else if(ON.host&&!ON.started){if(ON.modeSet&&ON.modeSet!==b.dataset.hmode&&ON.modeSet==='mini'&&(S.trades||[]).length&&!confirm('Switching resets the squads and cancels the trades made so far. Switch?'))return;hostMode(b.dataset.hmode)}});
 
 /* ---------- trade breaks between sets (normal auction) ---------- */
 function needBreak(){if(S.mode==='mega'||ON.follow||S.qi>=S.queue.length||S.qi<1)return false;return setOf(PL[S.queue[S.qi]])!==setOf(PL[S.queue[S.qi-1]])}
@@ -2965,7 +2980,7 @@ document.addEventListener('click',e=>{
   if(b=q('[data-ord]')){S.ord=b.dataset.ord;return renderLobby()}
   if(b=q('[data-seat]')){S.seat=b.dataset.seat;return renderLobby()}
   if(b=q('[data-comm]')){S.comm=b.dataset.comm;return renderLobby()}
-  if(b=q('[data-mode]')){S.mode=b.dataset.mode;setupMode(S.mode);return renderLobby()}
+  if(b=q('[data-mode]')){if(ON.host&&ON.modeSet){if(b.dataset.mode!==ON.modeSet)toast('The auction type was chosen in the waiting room.');return renderLobby()}S.mode=b.dataset.mode;setupMode(S.mode);return renderLobby()}
   if(b=q('[data-ret]'))return toggleRet(+b.dataset.ret);
   if(b=q('[data-fill]'))return fillPick(+b.dataset.fill);
   if(b=q('[data-tother],[data-tg],[data-tget],[data-oacc],[data-odec],#tPropose'))return tradeClick(b);
