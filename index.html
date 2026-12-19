@@ -156,7 +156,7 @@ h1.cd small{display:block;font-size:15px;letter-spacing:3px;color:var(--y);margi
 .think i{display:inline-flex;gap:3px;margin-left:2px}.think i::before,.think i::after,.think i span{content:"";width:5px;height:5px;border-radius:50%;background:#ffc933;animation:dots 1s infinite}
 .think i::after{animation-delay:.3s}.think i span{animation-delay:.15s}
 @keyframes dots{50%{opacity:.2}}.brkbar{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(10,10,28,.95);border:2px solid var(--y);border-radius:16px;padding:8px 14px;max-width:94vw}.brkbar span{font-size:13px;color:#c9c9dc}.brkbar i{font-size:12px;color:var(--mute)}.brkbar button{min-height:0;padding:8px 12px}
-.askcard{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(0,0,0,.6)}.askcard>div{background:#14142a;border:2px solid var(--y);border-radius:18px;padding:18px;max-width:min(460px,92vw);text-align:center}.askcard p{margin:10px 0;font-size:15px}.askcard span{display:flex;gap:10px;justify-content:center}
+.askcard{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(0,0,0,.6)}.askcard>div{background:#14142a;border:2px solid var(--y);border-radius:18px;padding:18px;max-width:min(460px,92vw);text-align:center}.askcard p{margin:10px 0;font-size:15px}.askcard span{display:flex;gap:10px;justify-content:center}
 .vcard.v3c{border-color:#ff5aa5;background:linear-gradient(160deg,rgba(90,20,60,.9),rgba(10,10,28,.9))}.vcard.v3c small{color:#ff8cc4}
 .onteams{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.onteams button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:14px;background:var(--pan2);border:2px solid var(--c)}.onteams button:disabled{opacity:.3}.onteams .crest{width:40px;height:40px}
 .onjoin{display:flex;gap:8px;margin:8px 0}.onjoin input{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--pan2);color:#fff;font-size:18px;text-transform:uppercase;letter-spacing:.15em}#onName{text-transform:none;letter-spacing:0}
@@ -1865,7 +1865,9 @@ const catN=(sq,k)=>sq.filter(([id])=>catOf(PL[id])===k).length;
 function tradeAfter(a,ga,b,gb){const A=S.teams[a],B=S.teams[b],fa=ga.reduce((s,id)=>s+entry(a,id)[1],0),fb=gb.reduce((s,id)=>s+entry(b,id)[1],0);
   const sqA=[...A.sq.filter(x=>!ga.includes(x[0])),...gb.map(id=>[id,entry(b,id)[1],'TRD'])],sqB=[...B.sq.filter(x=>!gb.includes(x[0])),...ga.map(id=>[id,entry(a,id)[1],'TRD'])];
   return{sqA,sqB,pA:r2(A.purse+fa-fb),pB:r2(B.purse+fb-fa)}}
-function tradeWhy(a,ga,b,gb){if(!ga.length&&!gb.length)return'Pick at least one player.';
+const isHum=t=>!!(S.hum&&t in S.hum)||(ON.host&&t===ON.team);
+const tLim=o=>isHum(o)&&(S.hum&&Object.keys(S.hum).length)?6:4;
+function tradeWhy(a,ga,b,gb){if(!ga.length&&!gb.length)return'Pick at least one player.';const lim=isHum(a)&&isHum(b)?6:4;if(ga.length>lim||gb.length>lim)return`Max ${lim} players per side.`;
   const lc=S.phase==='auction'&&S.cur&&!S.cur.sold?S.cur.leader:-1;if(lc>=0&&(lc===a||lc===b))return`${lc===S.me?'You are':TEAMS[lc][1]+' is'} leading the current lot. Trade after the hammer.`;
   const x=tradeAfter(a,ga,b,gb),post=S.phase==='post',os=sq=>sq.filter(([id])=>PL[id].o).length,nm=t=>t===S.me?'You':TEAMS[t][1];
   for(const[t,sq,p]of[[a,x.sqA,x.pA],[b,x.sqB,x.pB]]){
@@ -1890,14 +1892,15 @@ const tradeTxt=(a,ga,b,gb)=>{const nm=ids=>ids.map(id=>PL[id].n).join(' + ');con
   if(!gb.length)return`${nm(ga)} to ${TEAMS[b][1]} for ${fm(r2(fa))} cash`;if(!ga.length)return`${nm(gb)} to ${TEAMS[a][1]} for ${fm(r2(fb))} cash`;
   return`${nm(ga)} ⇄ ${nm(gb)}${Math.abs(fa-fb)>.001?` (purse difference ${fm(r2(Math.abs(fa-fb)))})`:''}`};
 function genOffers(){const me=S.me,mine=S.teams[me].sq,stage=S.phase;
-  for(const t of shuf(TEAMS.map((_,i)=>i).filter(i=>i!==me))){if(S.offers.filter(o=>o.status==='pending').length>=2)break;
+  for(const t of shuf(TEAMS.map((_,i)=>i).filter(i=>i!==me))){if(S.offers.filter(o=>o.status==='pending').length>=OFFN())break;
     const T=S.teams[t],want=Object.keys(CT).find(k=>catN(T.sq,k)<CT[k]&&catN(mine,k)>CT[k]-(stage==='ret'?5:0));if(!want)continue;
     const mp=shuf(mine.filter(([id,pr])=>catOf(PL[id])===want&&pr<14).map(x=>x[0]))[0];if(mp==null||S.offers.some(o=>o.status==='pending'&&o.get.includes(mp)))continue;
     const fee=entry(me,mp)[1],myShort=Object.keys(CT).find(k=>catN(mine,k)<CT[k]&&k!==want);
     let give=[];if(myShort){const cand=T.sq.filter(([id,pr])=>catOf(PL[id])===myShort&&pr<14&&Math.abs(pr-fee)<=Math.max(1.5,fee*.5)).map(x=>x[0]);if(cand.length)give=[cand[0]]}
     if(!give.length&&T.purse-fee<0.3*Math.max(0,MINSQ-T.sq.length-1))continue;
     if(tradeWhy(t,give,me,[mp]))continue;
-    S.offers.push({from:t,give,get:[mp],status:'pending',stage})}}
+    S.offers.push(sweeten({from:t,give,get:[mp],status:'pending',stage}))}
+  extraOffers()}
 function iconSwap(){const ic=t=>S.teams[t].sq.filter(x=>x[1]>=14&&x[2]!=='TRD');
   for(let k=0;k<40;k++){const a=Math.random()*10|0,b=Math.random()*10|0;if(a===b||a===S.me||b===S.me)continue;const A=ic(a),B=ic(b);if(!A.length||!B.length)continue;
     const pa=A[Math.random()*A.length|0],pb=B[Math.random()*B.length|0];if(catOf(PL[pa[0]])===catOf(PL[pb[0]])&&Math.random()<.5)continue;if(Math.abs(pa[1]-pb[1])>6)continue;
@@ -1937,8 +1940,8 @@ function renderTrade(){const me=S.me,tw=S.tw,o=tw.other,M=S.teams[me],O=S.teams[
    <h3 class="rh">Trade log</h3>${log}`)}
 function tradeClick(b){const tw=S.tw;tw.msg='';if(ON.host)setTimeout(onTeams,0);if(b.id==='tPropose'&&onTradeProp(tw)){renderTrade();return}
   if(b.dataset.tother!=null){tw.other=+b.dataset.tother;tw.get=[];return renderTrade()}
-  if(b.dataset.tg!=null){const id=+b.dataset.tg;tw.give=tw.give.includes(id)?tw.give.filter(x=>x!==id):tw.give.length<2?[...tw.give,id]:tw.give;return renderTrade()}
-  if(b.dataset.tget!=null){const id=+b.dataset.tget;tw.get=tw.get.includes(id)?tw.get.filter(x=>x!==id):tw.get.length<2?[...tw.get,id]:tw.get;return renderTrade()}
+  if(b.dataset.tg!=null){const id=+b.dataset.tg;tw.give=tw.give.includes(id)?tw.give.filter(x=>x!==id):tw.give.length<tLim(tw.other)?[...tw.give,id]:(toast(`Max ${tLim(tw.other)} players per side in this trade.`),tw.give);return renderTrade()}
+  if(b.dataset.tget!=null){const id=+b.dataset.tget;tw.get=tw.get.includes(id)?tw.get.filter(x=>x!==id):tw.get.length<tLim(tw.other)?[...tw.get,id]:(toast(`Max ${tLim(tw.other)} players per side in this trade.`),tw.get);return renderTrade()}
   if(b.dataset.oacc!=null){const f=S.offers[+b.dataset.oacc];if(ON.follow||ON.guest){sendHost({k:'acc',from:f.from,give:f.give,get:f.get});f.status='done';tw.msg='Accepted. Sending to the host…';tw.ok=true;return renderTrade()}const why=tradeWhy(f.from,f.give,S.me,f.get);if(why){f.status='expired';tw.msg=why;tw.ok=false}else{const txt=tradeTxt(f.from,f.give,S.me,f.get);doTrade(f.from,f.give,S.me,f.get);f.status='done';S.trades.unshift({a:f.from,b:S.me,txt,status:'Approved by both teams',ok:true});tw.msg='Trade done: '+txt;tw.ok=true;sfx.gavel();refreshBg()}return renderTrade()}
   if(b.dataset.odec!=null){const f=S.offers[+b.dataset.odec];f.status='declined';S.trades.unshift({a:f.from,b:S.me,txt:tradeTxt(f.from,f.give,S.me,f.get),status:'Declined by you',ok:false});return renderTrade()}
   if(b.id==='tPropose'){const o=tw.other,txt=tradeTxt(S.me,tw.give,o,tw.get),no=aiTradeReply(o,S.me,tw.give,tw.get);
@@ -2811,7 +2814,7 @@ function onLobbyHost(){if(ON.started)return;const n=Object.keys(ON.taken).length
   <div class="box"><h3>Players (${n})</h3>${Object.entries(ON.taken).map(([t,w])=>`<div class="row"><span>${crest(+t)} ${TEAMS[t][1]}</span><span>${esc(w)}${+t===ON.team?' (host)':''}</span></div>`).join('')}<p class="note">Teams nobody picks are played by the computer. Only you choose the auction settings.</p></div>
   <div class="tools"><button class="go" id="onGo">Choose settings and start</button><button id="onLeave">Close room</button></div>`)}
 function onStart(){ON.started=true;S.hum={};for(const k in ON.asg)S.hum[ON.asg[k]]=ON.taken[ON.asg[k]];show('sPick');const b=document.querySelector(`[data-pick="${ON.team}"]`);b&&b.click();
-  clearInterval(ON.hb);ON.hb=setInterval(()=>{hostPresence();if(ON.mode==='room'&&ON.G)for(const p of ON.G.peers()){if(!p.sameTab&&p.presence&&p.presence.g)hostReq(p.peer,p.presence)}},700)}
+  clearInterval(ON.hb);ON.hb=setInterval(()=>{hostPresence();if(S.phase==='ret'&&Date.now()-(ON.preT||0)>4000){ON.preT=Date.now();onPre()}if(ON.mode==='room'&&ON.G)for(const p of ON.G.peers()){if(!p.sameTab&&p.presence&&p.presence.g)hostReq(p.peer,p.presence)}},700)}
 function rBid(t){const c=S.cur;if(!c||c.phase!=='bid'||c.sold||c.rtm||c.leader===t)return;const p=P(),n=nb();if(canTake(t,p,n))return;const prev=c.bid;c.bid=n;c.leader=t;c.bids++;c.last[t]=n;c.hist.push(t);onBid(t,true,prev);updatePanel()}
 /* hooks the host's auction calls so every friend sees the same step */
 const hostOn=()=>ON.host&&ON.started&&(ON.mode==='room'||Object.keys(ON.conns).length);
@@ -2831,6 +2834,7 @@ function tradeAnswer(id,ok){const t=ON.tq[id];if(!t)return;delete ON.tq[id];trad
 function tradeDone(a,give,o,get,ok,no){const txt=tradeTxt(a,give,o,get);
   if(ok&&!tradeWhy(a,give,o,get)){doTrade(a,give,o,get);S.trades.unshift({a,b:o,txt,status:'Approved by both teams',ok:true});sendAll({e:'tres',to:a,ok:true,msg:'Approved by both teams: '+txt});if(a===ON.team||o===ON.team)toast('Trade done: '+txt)}
   else{S.trades.unshift({a,b:o,txt,status:'Declined: '+(no||'no'),ok:false});sendAll({e:'tres',to:a,ok:false,msg:no||'Declined'});if(a===ON.team)toast('Declined: '+(no||''))}
+  if(a===ON.team&&S.tw){S.tw.msg=ok&&!tradeWhy(a,give,o,get)?'':'';S.tw.msg=(S.trades[0]||{}).status==='Approved by both teams'?'Approved by both teams: '+txt:'Declined: '+(no||'no');S.tw.ok=S.tw.msg.startsWith('Approved');if(S.tw.ok){S.tw.give=[];S.tw.get=[]}}
   onTeams();if(!$('sPost').hidden)renderPost();if(typeof renderTrade==='function'&&!$('modal').hidden)try{renderTrade()}catch(e){}}
 /* called by the trade window's Propose button; true when online play handled it */
 function onTradeProp(tw){if(ON.follow||ON.guest){sendHost({k:'trade',o:tw.other,give:tw.give,get:tw.get});tw.msg='Proposal sent. Waiting for the answer…';tw.ok=null;return true}
@@ -2869,6 +2873,8 @@ function guestEv(o){if(!o||!o.e||ON.team<0)return;if(o.n)ON.lastN=o.n;
     Object.assign(S,{phase:'auction',me:ON.team,mode:d.mode,comm:d.comm,ord:d.ord,seat:d.seat,teams:d.teams,queue:d.queue,qi:d.qi,layout:d.layout,slots:d.slots,prev:d.prev,speed:d.speed||1,log:[],cur:null});
     S.hum={...d.hum};delete S.hum[ON.team];S.hum[d.me]=d.names[d.me]||'Host';PURSE=S.mode==='mega'?150:120;
     ac();hush();closeModal();show('sGame');ensure3D();amb(true);renderPanel();startLoop();if(d.qi>0||ON.pendLot!=null)guestLot(ON.pendLot??d.qi,false);else openingShow();return}
+  if(o.e==='ask'&&o.to===ON.team){askCard(`${(S.hum&&S.hum[o.from])||TEAMS[o.from][0]} (${TEAMS[o.from][0]}) offers you a trade`,o.txt,ok=>sendHost({k:'tans',id:o.id,ok}));return}
+  if(o.e==='tres'&&o.to===ON.team){toast(o.msg);if(S.tw){S.tw.msg=o.msg;S.tw.ok=o.ok;if(o.ok){S.tw.give=[];S.tw.get=[]}}if(!$('modal').hidden)try{renderTrade()}catch(e){}return}
   if(o.e==='pre'&&!ON.follow){Object.assign(S,{teams:o.teams,mode:o.mode,prev:o.prev||S.prev,me:ON.team,phase:'pre',trades:o.trades||[],offers:S.offers||[],twOpen:S.twOpen||{}});S.hum={...o.hum};delete S.hum[ON.team];PURSE=S.mode==='mega'?150:120;ON.pre=1;ON.cfg=o.cfg||ON.cfg;guestWait();return}
   if(o.e==='nopre'&&!ON.follow){ON.pre=0;ON.cfg=o.cfg||ON.cfg;guestWait();return}
   if(!ON.follow&&ON.pre&&(o.e==='teams'||o.e==='tres'||o.e==='ask')){
@@ -2915,6 +2921,20 @@ function guestWait(){const t=ON.team;if(t<0||ON.follow||$('sOn').hidden&&!$('mod
 function onPre(){if(!ON.host||!ON.started)return;if(S.mode==='mega'){sendAll({e:'nopre',cfg:cfgTxt()});return}
   sendAll({e:'pre',teams:S.teams,mode:S.mode,prev:S.prev,trades:S.trades||[],hum:{...S.hum,[ON.team]:ON.taken[ON.team]},cfg:cfgTxt()})}
 document.addEventListener('click',e=>{if(e.target.closest('#onTw'))openTrade()});
+
+
+/* online games get 4-5 offers; computer offers can bundle up to 4 players a side */
+const OFFN=()=>(ON.guest||ON.host&&S.hum&&Object.keys(S.hum).length)?4+(Math.random()<.5?1:0):2;
+function sweeten(o){if(Math.random()<.5){const me=S.me,T=S.teams[o.from],extra=shuf(T.sq.filter(([id,pr])=>pr<4&&!o.give.includes(id)).map(x=>x[0])).slice(0,1+(Math.random()*3|0));
+    const g2=[...o.give,...extra].slice(0,4);if(!tradeWhy(o.from,g2,me,o.get))o.give=g2}
+  if(Math.random()<.3){const mine=shuf(S.teams[S.me].sq.filter(([id,pr])=>pr<3&&!o.get.includes(id)).map(x=>x[0])).slice(0,1+(Math.random()*2|0));const g3=[...o.get,...mine].slice(0,4);if(!tradeWhy(o.from,o.give,S.me,g3))o.get=g3}
+  return o}
+function extraOffers(){const me=S.me,mine=S.teams[me].sq;for(let k=0;k<60&&S.offers.filter(o=>o.status==='pending').length<OFFN();k++){
+    const t=Math.random()*10|0;if(t===me||isHum(t))continue;const T=S.teams[t];const m=mine[Math.random()*mine.length|0];if(!m||m[1]>=14)continue;
+    if(S.offers.some(o=>o.status==='pending'&&(o.get.includes(m[0])||o.from===t)))continue;
+    const c=shuf(T.sq.filter(([id,pr])=>pr<14&&Math.abs(pr-m[1])<=Math.max(1.5,m[1]*.5)).map(x=>x[0]));const give=c.length?[c[0]]:[];
+    const o={from:t,give,get:[m[0]],status:'pending',stage:S.phase};if(!give.length&&Math.random()<.5)continue;if(tradeWhy(t,o.give,me,o.get))continue;
+    if(teamVal(t,tradeAfter(t,o.give,me,o.get).sqA,tradeAfter(t,o.give,me,o.get).pA)<teamVal(t,T.sq,T.purse)-1.5)continue;S.offers.push(sweeten(o))}}
 
 /* ---------- trade breaks between sets (normal auction) ---------- */
 function needBreak(){if(S.mode==='mega'||ON.follow||S.qi>=S.queue.length||S.qi<1)return false;return setOf(PL[S.queue[S.qi]])!==setOf(PL[S.queue[S.qi-1]])}
