@@ -2829,7 +2829,7 @@ function hostPresence(){if(ON.mode!=='room'||!ON.G)return;const c=S.cur;ON.G.pre
 const cfgTxt=()=>`${S.mode==='mega'?'Mega auction':'Normal auction'} · ${S.comm==='full'?'Full commentary':'Quick calls'} · ${S.ord==='normal'?'Normal table order':'Random table order'} · ${S.seat==='arena'?'Unorganized seating':'Organized seating'}`;
 
 /* ---------- host ---------- */
-async function onHost(t){if(!needName())return;const code=Math.random().toString(36).slice(2,8).toUpperCase().replace(/[^A-Z0-9]/g,'X').padEnd(6,'7');
+async function onHost(t){if(!needName())return;const AB='ABCDEFGHJKMNPQRSTUVWXYZ23456789',code=Array.from({length:6},()=>AB[Math.random()*AB.length|0]).join('');
   Object.assign(ON,{host:true,follow:false,code,team:t,taken:{[t]:ON.name},asg:{},rq:{},conns:{},votes:{},modeSet:''});startHb();S.hum={};
   onErr('Creating room… this can take a few seconds',1);
   const G=await rmOpen(code);
@@ -2842,7 +2842,7 @@ async function onHost(t){if(!needName())return;const code=Math.random().toString
     cn.on('data',d=>{if(d&&d.t==='rq'&&hostReq(key,{g:1,...d.o,rq:d.o})&&!ON.started)onLobbyHost()});
     cn.on('close',()=>{delete ON.conns[key];const k=ON.asg[key];if(k!=null){delete ON.asg[key];if(!ON.started){delete ON.taken[k];delete S.hum[k]}toast(`${TEAMS[k][0]} left the room`);if(!ON.started)onLobbyHost()}})};
   if(!window.NO_MQ){const m=new MQPeer(pid(code));ON.mq=m;m.on('open',op);m.on('connection',conH);m.on('error',()=>{ON.mqBad=1;if(!opened&&ON.peerBad)onErr('Online error: could not reach the internet game server. Check your connection and try again.')})}else ON.mqBad=1;
-  try{await peerLib();const p=new Peer(pid(code),window.PEER_OPTS||{});ON.peer=p;p.on('open',op);p.on('connection',conH);p.on('error',e=>{ON.peerBad=1;if(!opened&&ON.mqBad)onErr('Online error: '+(e.type||e.message))})}catch(e){ON.peerBad=1;if(ON.mqBad)onErr(e.message)}}
+  try{await peerLib();const p=new Peer(pid(code),window.PEER_OPTS||{});ON.peer=p;p.on('disconnected',()=>{setTimeout(()=>{try{if(ON.peer===p&&!p.destroyed)p.reconnect()}catch(e){}},1500)});p.on('open',op);p.on('connection',conH);p.on('error',e=>{ON.peerBad=1;if(!opened&&ON.mqBad)onErr('Online error: '+(e.type||e.message))})}catch(e){ON.peerBad=1;if(ON.mqBad)onErr(e.message)}}
 /* a friend's presence or message; returns true when the lobby changed */
 function hostReq(key,q){let ch=0,t=ON.asg[key];
   if(t==null&&q.pick!=null&&!ON.started&&ON.taken[q.pick]==null){t=+q.pick;ON.asg[key]=t;ON.taken[t]=String(q.name||'Friend').slice(0,16);S.hum[t]=ON.taken[t];toast(`${ON.taken[t]} joined as ${TEAMS[t][0]}`);ch=1;
@@ -2859,7 +2859,7 @@ function hostReq(key,q){let ch=0,t=ON.asg[key];
     else if(r.k==='sync'&&ON.initData)sendAll({e:'init',d:ON.initData});}
   return ch}
 function onLobbyHost(){if(ON.started)return;const n=Object.keys(ON.taken).length;
-  onScreen(`<h2>Room code: <span class="oncode">${ON.code}</span></h2><p class="mute">Send this code to your friends. They open the game, choose Version 3, type their name and join with it.</p>
+  onScreen(`<h2>Room code: <span class="oncode">${ON.code}</span></h2><p class="mute">Send this code to your friends. They open the game, choose Version 3, type their name and join with it. Keep this game open while they join: after sharing the code, come straight back to this screen.</p>
   <div class="box"><h3>Players (${n})</h3>${Object.entries(ON.taken).map(([t,w])=>`<div class="row"><span>${crest(+t)} ${TEAMS[t][1]}</span><span>${esc(w)}${+t===ON.team?' (host)':''}</span></div>`).join('')}<p class="note">Teams nobody picks are played by the computer. Only you choose the auction settings.</p></div>
   <div class="box"><h3>Mega or Normal auction?</h3>${(()=>{const v=Object.values(ON.votes||{}),m=v.filter(x=>x==='mega').length,n=v.filter(x=>x==='mini').length;return`<p class="mute">Friends' votes: Mega ${m} · Normal ${n}. You decide.</p>`})()}
    <div class="v2btns"><button data-hmode="mega" class="${ON.modeSet==='mega'?'go':''}">Mega auction</button><button data-hmode="mini" class="${ON.modeSet==='mini'?'go':''}">Normal auction</button></div>
@@ -2928,10 +2928,10 @@ class MQPeer extends Emi{constructor(id,wait=0){super();this.id=id||('g'+Math.ra
     if(m.t==='ack'&&c&&!c.open){c.cl=cl;c.open=true;c.seen=Date.now();clearInterval(c.hi);c.emit('open');return}
     if(c&&c.open&&c.cl===cl)c.got(m)}
   connect(peer){const c=this.cons[peer]=new MQConn(this,peer,null);const hi=()=>{for(const cl of this.cls)try{cl.publish('aksipl/v1/'+peer,JSON.stringify({f:this.id,t:'hello'}),{qos:1})}catch(e){}};
-    hi();c.hi=setInterval(hi,1500);this.on('client',hi);setTimeout(()=>{if(!c.open){clearInterval(c.hi);delete this.cons[peer];this.emit('error',{type:'peer-unavailable'})}},9000);return c}
+    hi();c.hi=setInterval(hi,1500);this.on('client',hi);setTimeout(()=>{if(!c.open){clearInterval(c.hi);if(this.cons[peer]===c)delete this.cons[peer];this.emit('error',{type:'peer-unavailable'})}},15000);return c}
   destroy(){clearInterval(this.tk);for(const k in this.cons)try{this.cons[k].close()}catch(e){}setTimeout(()=>{for(const cl of this.cls)try{cl.end(true)}catch(e){}},300)}}
 /* ---------- friend ---------- */
-async function onJoin(){if(!needName())return;const code=($('onCode').value||'').trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code))return onErr('The room code has 6 letters and numbers, like K7M4X9. Ask the host for it.');
+async function onJoin(){if(!needName())return;const code=($('onCode').value||'').replace(/\s/g,'').toUpperCase().replace(/O/g,'0'),cands=[...new Set([code,code.replace(/0/g,'O'),code.replace(/[IL]/g,'1'),code.replace(/1/g,'I'),code.replace(/0/g,'O').replace(/[1L]/g,'I')])];if(!/^[A-Z0-9]{6}$/.test(code))return onErr('The room code has 6 letters and numbers, like K7M4X9. Ask the host for it.');
   Object.assign(ON,{code,host:false,guest:true,follow:false,team:-1,pick:null,seen:0,ev:0});onErr('Connecting… this can take a few seconds',1);
   const G=await rmOpen(code);
   if(G){ON.mode='room';ON.G=G;let lastTk='';G.presence({g:1,name:ON.name,pick:null,rq:null}).catch(()=>{});
@@ -2950,11 +2950,13 @@ async function onJoin(){if(!needName())return;const code=($('onCode').value||'')
   const att=cn=>{ON.cn=cn;cn.on('data',d=>{if(!d)return;ON.seen=1;clearTimeout(to);if(d.t==='hs'){ON.cfg=d.cfg;guestPick(d.taken,d.msg)}else if(d.t==='ok'){ON.cfg=d.cfg;guestOk(d.team)}else if(d.t==='ev')guestEv(d.o)});
     cn.on('close',()=>{if(ON.cn===cn)onScreen(`<h2>Disconnected</h2><p class="mute">The host closed the room.</p><div class="tools"><button id="onHomeB">Back</button></div>`)})};
   let fb=0;const viaPeer=async()=>{if(fb++||ON.seen)return;try{await peerLib()}catch(e){return onErr(e.message)}
-    const p=new Peer(undefined,window.PEER_OPTS||{});ON.peer=p;
-    p.on('error',e=>{if(ON.seen)return;clearTimeout(to);onErr(e.type==='peer-unavailable'?'Room not found. Check the code, and make sure the host is still on the room screen.':'Online error: '+(e.type||e.message))});
-    p.on('open',()=>att(p.connect(pid(code),{reliable:true})))};
+    const p=new Peer(undefined,window.PEER_OPTS||{});ON.peer=p;let ci=0;
+    p.on('error',e=>{if(ON.seen)return;if(e.type==='peer-unavailable'&&++ci<cands.length){ON.code=cands[ci];att(p.connect(pid(cands[ci]),{reliable:true}));return}clearTimeout(to);onErr(e.type==='peer-unavailable'?'Room not found. Check the code. The host must keep the game open on the room screen (switching to WhatsApp or locking the phone closes the room), then try again.':'Online error: '+(e.type||e.message))});
+    p.on('open',()=>att(p.connect(pid(cands[0]),{reliable:true})))};
   if(window.NO_MQ)return viaPeer();
-  const m=new MQPeer(undefined,10000);ON.mq=m;m.on('open',()=>att(m.connect(pid(code))));m.on('error',()=>viaPeer())}
+  const m=new MQPeer(undefined,10000);ON.mq=m;let won=0,nf=0;
+  m.on('open',()=>cands.forEach(cd=>{const cn=m.connect(pid(cd));cn.on('open',()=>{if(won++){try{cn.close()}catch(e){}return}ON.code=cd;att(cn)})}));
+  m.on('error',e=>{if(e&&e.type==='peer-unavailable'&&++nf<cands.length)return;if(!won)viaPeer()})}
 function guestPick(taken,msg){const tk=new Set(taken);onScreen(`<h2>Room ${ON.code}</h2><p class="mute">${esc(msg||`Hi ${ON.name}! Pick your team. Teams already taken are locked.`)}</p><div class="onteams">${TEAMS.map((t,i)=>`<button data-onpick="${i}" ${tk.has(i)?'disabled':''} style="--c:${t[2]}">${crest(i)}<b>${t[0]}</b></button>`).join('')}</div><p class="onmsg" id="onMsg"></p>`)}
 function guestOk(t){ON.team=t;guestWait()}
 function guestWait0(t){onScreen(`<h2>You are ${TEAMS[t][1]}</h2><p class="mute">Waiting for the host to start the auction…</p>${voteBox()}<div class="box"><h3>Auction settings (chosen by the host)</h3><p>${esc(ON.cfg||'Not chosen yet')}</p></div>`)}
