@@ -2825,12 +2825,12 @@ async function onHost(t){if(!needName())return;const code=Math.random().toString
       for(const p of ch.left){const k=ON.asg[p.peer];if(k!=null){delete ON.asg[p.peer];if(!ON.started){delete ON.taken[k];delete S.hum[k]}toast(`${TEAMS[k][0]} left the room`);lob=1}}
       if(lob&&!ON.started)onLobbyHost();hostPresence()});hostPresence();setTimeout(()=>{if(ON.G&&G.connected&&!G.connected()&&!ON.started){const m=document.createElement('p');m.className='onmsg';m.textContent=NOLIVE;$('sOn').appendChild(m)}},8000);return onLobbyHost()}
   if(IN_CLAUDE)return onErr(NOROOM);
-  try{await peerLib()}catch(e){return onErr(e.message)}
-  const p=new Peer(pid(code),window.PEER_OPTS||{});ON.peer=p;ON.mode='peer';
-  p.on('open',()=>onLobbyHost());p.on('error',e=>onErr('Online error: '+(e.type||e.message)));
-  p.on('connection',cn=>{const key='c'+Math.random().toString(36).slice(2,8);cn.on('open',()=>{ON.conns[key]=cn;cn.send({t:'hs',taken:Object.keys(ON.taken).map(Number),cfg:cfgTxt()})});
+  ON.mode='peer';let opened=0;const op=()=>{if(!opened++)onLobbyHost()};
+  const conH=cn=>{const key='c'+Math.random().toString(36).slice(2,8);cn.on('open',()=>{ON.conns[key]=cn;cn.send({t:'hs',taken:Object.keys(ON.taken).map(Number),cfg:cfgTxt()})});
     cn.on('data',d=>{if(d&&d.t==='rq'&&hostReq(key,{g:1,...d.o,rq:d.o})&&!ON.started)onLobbyHost()});
-    cn.on('close',()=>{delete ON.conns[key];const k=ON.asg[key];if(k!=null){delete ON.asg[key];if(!ON.started){delete ON.taken[k];delete S.hum[k]}toast(`${TEAMS[k][0]} left the room`);if(!ON.started)onLobbyHost()}})})}
+    cn.on('close',()=>{delete ON.conns[key];const k=ON.asg[key];if(k!=null){delete ON.asg[key];if(!ON.started){delete ON.taken[k];delete S.hum[k]}toast(`${TEAMS[k][0]} left the room`);if(!ON.started)onLobbyHost()}})};
+  if(!window.NO_MQ){const m=new MQPeer(pid(code));ON.mq=m;m.on('open',op);m.on('connection',conH);m.on('error',()=>{ON.mqBad=1;if(!opened&&ON.peerBad)onErr('Online error: could not reach the internet game server. Check your connection and try again.')})}else ON.mqBad=1;
+  try{await peerLib();const p=new Peer(pid(code),window.PEER_OPTS||{});ON.peer=p;p.on('open',op);p.on('connection',conH);p.on('error',e=>{ON.peerBad=1;if(!opened&&ON.mqBad)onErr('Online error: '+(e.type||e.message))})}catch(e){ON.peerBad=1;if(ON.mqBad)onErr(e.message)}}
 /* a friend's presence or message; returns true when the lobby changed */
 function hostReq(key,q){let ch=0,t=ON.asg[key];
   if(t==null&&q.pick!=null&&!ON.started&&ON.taken[q.pick]==null){t=+q.pick;ON.asg[key]=t;ON.taken[t]=String(q.name||'Friend').slice(0,16);S.hum[t]=ON.taken[t];toast(`${ON.taken[t]} joined as ${TEAMS[t][0]}`);ch=1;
@@ -2893,6 +2893,30 @@ function onTradeProp(tw){if(tw.war)return false;if(tw.forceOk&&(ON.follow||ON.gu
   if(ON.host&&S.hum&&tw.other in S.hum){const id=++ON.tid;ON.tq[id]={a:ON.team,give:tw.give,o:tw.other,get:tw.get,cash:tw.cash||0,pickN:tw.pickN||0};sendAll({e:'ask',to:tw.other,id,txt:tradeTxt(ON.team,tw.give,tw.other,tw.get,tw.cash||0),from:ON.team,pickN:tw.pickN||0,give:tw.give,cash:tw.cash||0});tw.msg=`Sent to ${S.hum[tw.other]}. Waiting for their answer…`;return true}
   return false}
 
+/* ---------- relay transport: works across any network (mobile data, Wi-Fi, different cities) ---------- */
+const MQ_URLS=window.MQ_URLS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+function mqLib(){return new Promise((ok,no)=>{if(window.mqtt)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';s.onload=ok;s.onerror=()=>no(new Error('Could not load the online library'));document.head.appendChild(s)})}
+class Emi{constructor(){this.h={}}on(k,f){(this.h[k]=this.h[k]||[]).push(f);return this}emit(k,...a){(this.h[k]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(e)}})}}
+class MQConn extends Emi{constructor(P,peer,cl){super();this.P=P;this.peer=peer;this.cl=cl;this.open=false;this.seen=Date.now();this.parts={}}
+  raw(o){try{this.cl.publish('aksipl/v1/'+this.peer,JSON.stringify({f:this.P.id,...o}),{qos:1})}catch(e){}}
+  send(d){if(!this.open)return;const s=JSON.stringify(d);if(s.length<24000)return this.raw({t:'d',d});const id=Math.random().toString(36).slice(2,8),n=Math.ceil(s.length/24000);for(let i=0;i<n;i++)this.raw({t:'p',id,i,k:n,s:s.slice(i*24000,i*24000+24000)})}
+  got(m){this.seen=Date.now();if(m.t==='d')this.emit('data',m.d);else if(m.t==='p'){const P2=this.parts[m.id]=this.parts[m.id]||[];P2[m.i]=m.s;if(P2.filter(x=>x!=null).length===m.k){delete this.parts[m.id];this.emit('data',JSON.parse(P2.join('')))}}else if(m.t==='bye')this.shut()}
+  shut(){if(this.dead)return;this.dead=1;this.open=false;delete this.P.cons[this.peer];this.emit('close')}
+  close(){this.raw({t:'bye'});this.shut()}}
+class MQPeer extends Emi{constructor(id,wait=0){super();this.id=id||('g'+Math.random().toString(36).slice(2,12));this.cons={};this.cls=[];this.up=0;
+  if(wait)setTimeout(()=>{if(!this.up){this.bad=1;this.emit('error',{type:'network'})}},wait);
+  mqLib().then(()=>{let fails=0;for(const u of MQ_URLS){let cl;try{cl=mqtt.connect(u,{clientId:'aks'+Math.random().toString(36).slice(2,12),connectTimeout:8000,reconnectPeriod:3000,keepalive:30,clean:true})}catch(e){if(++fails===MQ_URLS.length)this.emit('error',{type:'network'});continue}
+      let first=1;cl.on('connect',()=>{cl.subscribe('aksipl/v1/'+this.id,{qos:1},()=>{this.cls.includes(cl)||this.cls.push(cl);if(first){first=0;if(!this.up++&&!this.bad)this.emit('open',this.id);this.emit('client',cl)}})});
+      cl.on('error',()=>{if(first&&++fails===MQ_URLS.length)this.emit('error',{type:'network'})});
+      cl.on('message',(tp,buf)=>{let m;try{m=JSON.parse(buf.toString())}catch(e){return}this.got(m,cl)})}
+    this.tk=setInterval(()=>{const now=Date.now();for(const k in this.cons){const c=this.cons[k];if(!c.open)continue;c.raw({t:'ping'});if(now-c.seen>20000)c.shut()}},4000)}).catch(e=>this.emit('error',{type:'network',message:e.message}))}
+  got(m,cl){if(!m||!m.f||m.f===this.id)return;let c=this.cons[m.f];
+    if(m.t==='hello'){if(c&&c.open){c.seen=Date.now();return}c=this.cons[m.f]=new MQConn(this,m.f,cl);c.raw({t:'ack'});this.emit('connection',c);setTimeout(()=>{c.open=true;c.emit('open')},0);return}
+    if(m.t==='ack'&&c&&!c.open){c.cl=cl;c.open=true;c.seen=Date.now();clearInterval(c.hi);c.emit('open');return}
+    if(c&&c.open&&c.cl===cl)c.got(m)}
+  connect(peer){const c=this.cons[peer]=new MQConn(this,peer,null);const hi=()=>{for(const cl of this.cls)try{cl.publish('aksipl/v1/'+peer,JSON.stringify({f:this.id,t:'hello'}),{qos:1})}catch(e){}};
+    hi();c.hi=setInterval(hi,1500);this.on('client',hi);setTimeout(()=>{if(!c.open){clearInterval(c.hi);delete this.cons[peer];this.emit('error',{type:'peer-unavailable'})}},9000);return c}
+  destroy(){clearInterval(this.tk);for(const k in this.cons)try{this.cons[k].close()}catch(e){}setTimeout(()=>{for(const cl of this.cls)try{cl.end(true)}catch(e){}},300)}}
 /* ---------- friend ---------- */
 async function onJoin(){if(!needName())return;const code=($('onCode').value||'').trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code))return onErr('The room code has 6 letters and numbers, like K7M4X9. Ask the host for it.');
   Object.assign(ON,{code,host:false,guest:true,follow:false,team:-1,pick:null,seen:0,ev:0});onErr('Connecting… this can take a few seconds',1);
@@ -2909,13 +2933,15 @@ async function onJoin(){if(!needName())return;const code=($('onCode').value||'')
       if(q.init&&ON.follow&&ON.initId!==q.init&&!ON.waitInit){ON.waitInit=1;sendHost({k:'sync'});setTimeout(()=>ON.waitInit=0,4000)}
       if(q.d&&ON.follow)resync(q.d)});return}
   if(IN_CLAUDE)return onErr(NOROOM);
-  try{await peerLib()}catch(e){return onErr(e.message)}
-  const p=new Peer(undefined,window.PEER_OPTS||{});ON.peer=p;ON.mode='peer';
-  const to=setTimeout(()=>{if(!ON.seen)onErr('Could not reach the room. Check the code, and make sure the host still has the room open.')},12000);
-  p.on('error',e=>onErr(e.type==='peer-unavailable'?'Room not found. Check the code.':'Online error: '+(e.type||e.message)));
-  p.on('open',()=>{const cn=p.connect(pid(code),{reliable:true});ON.cn=cn;
-    cn.on('data',d=>{if(!d)return;ON.seen=1;clearTimeout(to);if(d.t==='hs'){ON.cfg=d.cfg;guestPick(d.taken,d.msg)}else if(d.t==='ok'){ON.cfg=d.cfg;guestOk(d.team)}else if(d.t==='ev')guestEv(d.o)});
-    cn.on('close',()=>onScreen(`<h2>Disconnected</h2><p class="mute">The host closed the room.</p><div class="tools"><button id="onHomeB">Back</button></div>`))})}
+  const to=setTimeout(()=>{if(!ON.seen)onErr('Could not reach the room. Check the code, and make sure the host still has the room open.')},30000);
+  const att=cn=>{ON.cn=cn;cn.on('data',d=>{if(!d)return;ON.seen=1;clearTimeout(to);if(d.t==='hs'){ON.cfg=d.cfg;guestPick(d.taken,d.msg)}else if(d.t==='ok'){ON.cfg=d.cfg;guestOk(d.team)}else if(d.t==='ev')guestEv(d.o)});
+    cn.on('close',()=>{if(ON.cn===cn)onScreen(`<h2>Disconnected</h2><p class="mute">The host closed the room.</p><div class="tools"><button id="onHomeB">Back</button></div>`)})};
+  let fb=0;const viaPeer=async()=>{if(fb++||ON.seen)return;try{await peerLib()}catch(e){return onErr(e.message)}
+    const p=new Peer(undefined,window.PEER_OPTS||{});ON.peer=p;
+    p.on('error',e=>{if(ON.seen)return;clearTimeout(to);onErr(e.type==='peer-unavailable'?'Room not found. Check the code, and make sure the host is still on the room screen.':'Online error: '+(e.type||e.message))});
+    p.on('open',()=>att(p.connect(pid(code),{reliable:true})))};
+  if(window.NO_MQ)return viaPeer();
+  const m=new MQPeer(undefined,10000);ON.mq=m;m.on('open',()=>att(m.connect(pid(code))));m.on('error',()=>viaPeer())}
 function guestPick(taken,msg){const tk=new Set(taken);onScreen(`<h2>Room ${ON.code}</h2><p class="mute">${esc(msg||`Hi ${ON.name}! Pick your team. Teams already taken are locked.`)}</p><div class="onteams">${TEAMS.map((t,i)=>`<button data-onpick="${i}" ${tk.has(i)?'disabled':''} style="--c:${t[2]}">${crest(i)}<b>${t[0]}</b></button>`).join('')}</div><p class="onmsg" id="onMsg"></p>`)}
 function guestOk(t){ON.team=t;guestWait()}
 function guestWait0(t){onScreen(`<h2>You are ${TEAMS[t][1]}</h2><p class="mute">Waiting for the host to start the auction…</p>${voteBox()}<div class="box"><h3>Auction settings (chosen by the host)</h3><p>${esc(ON.cfg||'Not chosen yet')}</p></div>`)}
@@ -2958,7 +2984,7 @@ function resync(d){if(!S.cur&&d.qi!=null&&S.phase==='auction'&&ON.lastN&&d.n-ON.
 document.addEventListener('click',e=>{const b=e.target.closest('[data-onhost],[data-onpick],#onJoin,#onGo,#onLeave,#onHomeB');if(!b)return;
   if(b.dataset.onhost!=null)return onHost(+b.dataset.onhost);
   if(b.dataset.onpick!=null){ON.pick=+b.dataset.onpick;if(ON.mode==='room')ON.G.presence({g:1,name:ON.name,pick:ON.pick,rq:null}).catch(()=>{});else sendHost({k:'pick',pick:ON.pick,name:ON.name});b.textContent='Joining…';return}
-  const close=()=>{try{ON.G&&ON.G.leave()}catch(e){}try{ON.peer&&ON.peer.destroy()}catch(e){}clearInterval(ON.hb);Object.assign(ON,{G:null,mode:'',host:false,guest:false,follow:false,started:false,team:-1,conns:{}});S.hum={};onHome()};
+  const close=()=>{try{ON.G&&ON.G.leave()}catch(e){}try{ON.peer&&ON.peer.destroy()}catch(e){}try{ON.mq&&ON.mq.destroy()}catch(e){}clearInterval(ON.hb);Object.assign(ON,{G:null,mode:'',host:false,guest:false,follow:false,started:false,team:-1,conns:{},mq:null,peer:null,cn:null,mqBad:0,peerBad:0});S.hum={};onHome()};
   ({onJoin,onGo:onStart,onLeave:close,onHomeB:close})[b.id]?.()});
 
 
