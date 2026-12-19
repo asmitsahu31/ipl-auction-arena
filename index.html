@@ -223,7 +223,7 @@ h1.cd small{display:block;font-size:15px;letter-spacing:3px;color:var(--y);margi
 .mbox>button{margin-top:10px}
 
 .st-chant{position:absolute;z-index:6;left:0;right:0;top:34%;text-align:center;pointer-events:none;font:800 italic clamp(34px,8vw,84px)/1 "Barlow Condensed",sans-serif;color:#fff;letter-spacing:2px;text-shadow:0 0 18px var(--c),0 0 40px var(--c),0 6px 16px #000;opacity:0;padding:0 12px}.st-chant.chOn{animation:chant 3.4s ease-out forwards}@keyframes chant{0%{opacity:0;transform:scale(.6)}10%{opacity:1;transform:scale(1.08)}18%{transform:scale(1)}30%{transform:scale(1.06)}40%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
-.wch{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:8px 12px}.wch[hidden]{display:none}.wch span{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}.wch b{font:800 24px/1 "Barlow Condensed",sans-serif}.wch i{grid-column:1/-1;height:6px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}.wch em{display:block;height:100%;border-radius:9px;transition:width .4s}
+.wch{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:8px 12px}.wch[hidden]{display:none}.wch.pts{display:flex;flex-direction:column;gap:2px}.wch.pts span{text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink,#fff)}.wch span{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}.wch b{font:800 24px/1 "Barlow Condensed",sans-serif}.wch i{grid-column:1/-1;height:6px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}.wch em{display:block;height:100%;border-radius:9px;transition:width .4s}
 .anl{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:12px 0}.anl .rh{margin-top:2px}.anb{display:grid;grid-template-columns:120px 1fr 48px;gap:4px 10px;align-items:center;margin:8px 0}.anb span{font-weight:700;font-size:14px}.anb i{height:10px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}.anb em{display:block;height:100%;background:linear-gradient(90deg,#ffc933,#5fd38a);border-radius:9px}.anb b{font:800 20px/1 "Barlow Condensed",sans-serif;text-align:right}.anb small{grid-column:2/-1;color:var(--mute);font-size:12px;margin-top:-4px}.odds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.odds div{background:rgba(255,201,51,.08);border:1px solid rgba(255,201,51,.35);border-radius:12px;padding:10px;text-align:center;font-size:12px;color:var(--mute)}.odds b{display:block;font:800 30px/1 "Barlow Condensed",sans-serif;color:var(--y)}
 .stad{position:fixed;inset:0;z-index:30;background:#05060d}
 .stad[hidden]{display:none}
@@ -1724,8 +1724,8 @@ function onBid(t,isUser,prev){
   c.lastAt=clk;c.lastR=performance.now();c.g1=c.g2=false;c.nextAi=clk+(isUser?rnd(.6,1.2):rnd(.5,1.1));
   const shownA=c.bid;
   {const h=c.hist,n=h.length;
-    if(c.war&&!c.war.includes(t))warOff();
-    if(!c.war&&H&&!c.passed&&n>=6&&h[n-1]!==h[n-2]&&h[n-1]===h[n-3]&&h[n-2]===h[n-4]&&h.filter(x=>x===h[n-1]).length>=3&&h.filter(x=>x===h[n-2]).length>=3){const pr=[h[n-2],h[n-1]];if(H.sideOf(pr[0])>0&&H.sideOf(pr[1])<0)pr.reverse();c.war=pr;H.splitOn(pr[0],pr[1]);sfx.sting()}
+    if(!ON.follow&&c.war&&!c.war.includes(t)){warOff();onEvt({e:'war',p:null})}
+    if(!ON.follow&&!c.war&&n>=6&&h[n-1]!==h[n-2]&&h[n-1]===h[n-3]&&h[n-2]===h[n-4]&&h.filter(x=>x===h[n-1]).length>=3&&h.filter(x=>x===h[n-2]).length>=3){const pr=[h[n-2],h[n-1]];if(H.sideOf(pr[0])>0&&H.sideOf(pr[1])<0)pr.reverse();c.war=pr;H&&H.splitOn(pr[0],pr[1]);sfx.sting();onEvt({e:'war',p:pr})}
     warUI()}
   if(H){H.raise(t);H.point(t);const act=Object.keys(c.last).length;if(!c.war)H.setShot(!isUser&&act>=3&&Math.random()<.22?'wide':'team',t)}
   isUser?sfx.mine():sfx.bid();
@@ -1953,7 +1953,7 @@ function tradeClick(b){const tw=S.tw;tw.msg='';
   if(b.dataset.tdir!=null){tw.dir=b.dataset.tdir;tw.cash=(tw.dir==='get'?-1:1)*Math.abs(tw.cash||0);tw.counter=null;return renderTrade()}
   if(b.dataset.tpick!=null){tw.pickN=+b.dataset.tpick;if(tw.pickN)tw.get=[];tw.counter=null;return renderTrade()}
   if(b.dataset.tcdec!=null){tw.counter=null;return renderTrade()}
-  if(b.dataset.tcacc!=null){const c=tw.counter;tw.counter=null;tw.give=c.give;tw.get=c.get;tw.cash=c.cash;tw.pickN=0;tw.forceOk=1;b={id:'tPropose',dataset:{}}}if(ON.host)setTimeout(onTeams,0);if(b.id==='tPropose'&&onTradeProp(tw)){renderTrade();return}
+  if(b.dataset.tcacc!=null){const c=tw.counter;tw.counter=null;tw.give=c.give;tw.get=c.get;tw.cash=c.cash;tw.pickN=0;tw.forceOk=1;b={id:'tPropose',dataset:{}}}if(b.id==='tPropose'&&!tw.war&&tw.cash&&!tw.forceOk){if(!tw.cashOk){confirmCash(tw);return}tw.cashOk=0}if(ON.host)setTimeout(onTeams,0);if(b.id==='tPropose'&&onTradeProp(tw)){renderTrade();return}
   if(b.dataset.wjoin!=null){const w=(S.wars||[]).find(x=>x.id===b.dataset.wjoin);if(w){tw.other=w.from;tw.get=[w.pid];tw.war=w.id;tw.pickN=0;tw.counter=null;tw.msg='Pick what you offer (players and/or cash). The computer takes the best offer when the timer ends.'}return renderTrade()}
   if(b.dataset.tother!=null){tw.war=null;tw.other=+b.dataset.tother;tw.get=[];tw.counter=null;tw.pickN=0;tw.cash=0;return renderTrade()}
   if(b.dataset.tg!=null){const id=+b.dataset.tg;tw.give=tw.give.includes(id)?tw.give.filter(x=>x!==id):tw.give.length<tLim(tw.other)?[...tw.give,id]:(toast(`Max ${tLim(tw.other)} players per side in this trade.`),tw.give);return renderTrade()}
@@ -1966,6 +1966,14 @@ function tradeClick(b){const tw=S.tw;tw.msg='';
     if(no){const cc=forced||/won't/.test(no)?null:aiCounter(o,S.me,tw.give,get,tw.cash);S.trades.unshift({a:S.me,b:o,txt,status:'Declined: '+no+(cc!=null?' (counter offered)':''),ok:false});tw.msg=no;tw.ok=false;if(cc!=null)tw.counter={give:tw.give,get,cash:cc}}
     else{doTrade(S.me,tw.give,o,get,tw.cash);S.trades.unshift({a:S.me,b:o,txt,status:'Approved by both teams',ok:true});tw.msg='Approved by both teams: '+txt;tw.ok=true;tw.give=[];tw.get=[];tw.cash=0;tw.pickN=0;sfx.gavel()}
     renderTrade();refreshBg()}}
+/* cash deals: the proposer confirms first; vs computer we show an analysis */
+function confirmCash(tw){const o=tw.other,me=S.me,c=tw.cash,get=tw.pickN?[]:tw.get,sum=a=>a.reduce((x,id)=>x+ptsOf(id),0),A=tradeAfter(me,tw.give,o,get,c);
+  const dMe=sum(get)-sum(tw.give),dO=-dMe,pp=t=>`${TEAMS[t][0]} ${teamPts(t)} → ${teamPts(t)+(t===me?dMe:dO)} pts`;
+  const what=`You give: ${tw.give.map(id=>PL[id].n).join(', ')||'no players'}${c>0?` + ${fm(c)} cash`:''}. You get: ${tw.pickN?`${tw.pickN} player${tw.pickN>1?'s':''} of their choice`:get.map(id=>PL[id].n).join(', ')||'no players'}${c<0?` + ${fm(-c)} cash`:''}.`;
+  let an='';if(!isHum(o)){const why=tradeWhy(me,tw.give,o,get,c);const no=why||(tw.pickN?null:aiTradeReply(o,me,tw.give,get,c));
+    an=` Analysis: ${pp(me)}, ${pp(o)}. Purse after: you ${fm(A.pA)}, ${TEAMS[o][0]} ${fm(A.pB)}. ${no?`${TEAMS[o][0]} will probably say no: ${no}`:dMe>=0?`${TEAMS[o][0]} should accept. Good deal for you on points.`:`${TEAMS[o][0]} should accept, but you lose ${-dMe} points.`}`}
+  else an=` Points: ${pp(me)}, ${pp(o)}. Purse after: you ${fm(A.pA)}, ${(S.hum&&S.hum[o])||TEAMS[o][0]} ${fm(A.pB)}. If you confirm, ${(S.hum&&S.hum[o])||TEAMS[o][0]} must also accept.`;
+  askCard('Confirm this cash deal?',what+an,r=>{if(!r||!r.ok){tw.msg='Deal not sent.';tw.ok=false;return renderTrade()}tw.cashOk=1;tradeClick({id:'tPropose',dataset:{}})},{noCounter:true})}
 /* computer picks n players it can spare (least value lost) */
 function aiChoose(b,n,a,ga,cash){const B=S.teams[b];let best=null,bv=-1e9;const pool=B.sq.filter(([id,pr])=>pr<14);
   for(let k=0;k<60;k++){const pick=shuf(pool).slice(0,n).map(x=>x[0]);if(pick.length<n)break;if(tradeWhy(a,ga,b,pick,cash))continue;const x=tradeAfter(a,ga,b,pick,cash),v=teamVal(b,x.sqB,x.pB);if(v>bv){bv=v;best=pick}}return best}
@@ -2005,24 +2013,26 @@ function teamReport(t){const sq=S.teams[t].sq.map(([id])=>PL[id]),X=xi(t),pct=x=
   const bats=sq.filter(p=>p.role!=='BOWL').map(p=>p.bat).sort((a,b)=>b-a).slice(0,7),bowls=sq.filter(p=>p.role==='BOWL'||p.role==='AR').map(p=>p.bowl).sort((a,b)=>b-a).slice(0,6);
   const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:55,nd=needOf(t),bal=Math.round(nd.reduce((s,[,h,tg])=>s+Math.min(h,tg)/tg,0)/nd.length*100);
   return{xi:X.rating,overall:pct(X.rating),bat:pct(avg(bats)),bowl:pct(avg(bowls)),bal,depth:Math.round(Math.min(sq.length,MAXSQ)/MAXSQ*100)}}
+const ptsOf=id=>PL[id].r,teamPts=t=>S.teams[t].sq.reduce((s,[id])=>s+ptsOf(id),0),ptsRank=()=>TEAMS.map((_,i)=>i).sort((a,b)=>teamPts(b)-teamPts(a)||xi(b).rating-xi(a).rating);
 function seasonOdds(n=1500){const Rt=TEAMS.map((_,i)=>xi(i).rating),po=TEAMS.map(()=>0),ti=TEAMS.map(()=>0),win=(a,b)=>Math.random()<1/(1+Math.exp(-(Rt[a]-Rt[b])/6))?a:b;
   for(let k=0;k<n;k++){const w=TEAMS.map(()=>0);for(let a=0;a<10;a++)for(let b=0;b<10;b++)if(a!==b)w[win(a,b)]++;
     const tab=TEAMS.map((_,i)=>i).sort((x,y)=>w[y]-w[x]||Rt[y]-Rt[x]),t4=tab.slice(0,4);t4.forEach(i=>po[i]++);const c=win(win(t4[0],t4[3]),win(t4[1],t4[2]));ti[c]++}
   return{po:po.map(x=>Math.round(x/n*100)),ti:ti.map(x=>Math.round(x/n*100)),rank:TEAMS.map((_,i)=>i).sort((a,b)=>Rt[b]-Rt[a]).indexOf(S.me)+1}}
-function analysisHTML(){const me=S.me,R=teamReport(me),O=seasonOdds(),bar=(l,v,sub)=>`<div class="anb"><span>${l}</span><i><em style="width:${v}%"></em></i><b>${v}%</b>${sub?`<small>${sub}</small>`:''}</div>`;
-  const top=TEAMS.map((_,i)=>i).sort((a,b)=>O.ti[b]-O.ti[a]).slice(0,5);S.pred={po:O.po[me],ti:O.ti[me],rank:O.rank};
+function analysisHTML(){const me=S.me,R=teamReport(me),O={rank:ptsRank().indexOf(me)+1},bar=(l,v,sub)=>`<div class="anb"><span>${l}</span><i><em style="width:${v}%"></em></i><b>${v}%</b>${sub?`<small>${sub}</small>`:''}</div>`;
+  const PR=ptsRank();S.pred=null;
   return`<div class="anl"><h3 class="rh">Squad analysis: ${TEAMS[me][0]}</h3>
    ${bar('Overall strength',R.overall,`Best XI rated ${R.xi} · ranked ${O.rank} of 10`)}${bar('Batting',R.bat)}${bar('Bowling',R.bowl)}${bar('Squad balance',R.bal,'How many role targets you met')}${bar('Squad depth',R.depth,`${S.teams[me].sq.length} of ${MAXSQ} players`)}
-   <div class="odds"><div><b>${O.po[me]}%</b>chance to reach the playoffs</div><div><b>${O.ti[me]}%</b>chance to win the title</div></div>
-   <p class="mute" style="margin:6px 0">Title favourites: ${top.map(i=>`${TEAMS[i][0]} ${O.ti[i]}%`).join(' · ')}. Based on 1,500 simulated seasons. Stronger teams win more often, but any team can lose on the day, so you will win some seasons and lose others.</p></div>`}
+   <div class="odds"><div><b>${teamPts(me)}</b>your total player points</div><div><b>#${PR.indexOf(me)+1}</b>of 10 on points</div></div>
+   <h3 class="rh" style="margin-top:10px">Points race</h3>${PR.slice(0,10).map((i,k)=>`<div class="row${i===me?' me':''}"><span>${k+1}. ${TEAMS[i][1]}${i===me?' (you)':''}</span><span class="r">${teamPts(i)} pts</span></div>`).join('')}
+   <p class="mute" style="margin:6px 0">Every player is worth his rating in points. The team with the most total player points wins the IPL season.</p></div>`}
 function playSeason(){
   stopLoop();amb(false);closeModal();
-  const R=TEAMS.map((_,i)=>({t:i,rating:xi(i).rating,w:0,l:0}));
-  const win=(a,b)=>Math.random()<1/(1+Math.exp(-(R[a].rating-R[b].rating)/6))?a:b;
+  const R=TEAMS.map((_,i)=>({t:i,rating:xi(i).rating,pts:teamPts(i),w:0,l:0}));
+  const win=(a,b)=>R[a].pts>R[b].pts||(R[a].pts===R[b].pts&&R[a].rating>=R[b].rating)?a:b;
   for(let a=0;a<10;a++)for(let b=0;b<10;b++)if(a!==b){const w=win(a,b);R[w].w++;R[w===a?b:a].l++}
-  const tab=[...R].sort((x,y)=>y.w-x.w||y.rating-x.rating),t4=tab.slice(0,4).map(x=>x.t);
+  const tab=[...R].sort((x,y)=>y.w-x.w||y.pts-x.pts),t4=tab.slice(0,4).map(x=>x.t);
   const s1=win(t4[0],t4[3]),s2=win(t4[1],t4[2]),champ=win(s1,s2);
-  S.season={tab:tab.map(x=>[x.t,x.rating,x.w,x.l]),semis:[[t4[0],t4[3],s1],[t4[1],t4[2],s2]],final:[s1,s2,champ]};
+  S.season={tab:tab.map(x=>[x.t,x.pts,x.w,x.l]),semis:[[t4[0],t4[3],s1],[t4[1],t4[2],s2]],final:[s1,s2,champ]};
   S.phase='done';S.cur=null;renderResults();
   speak(SAY().champ(champ,champ===S.me),'sold');
   sfx.applause(true);if(champ===S.me)confetti(TEAMS[champ][2]);
@@ -2088,7 +2098,7 @@ function lotChance(){const c=S.cur;if(!c||c.sold)return null;const p=P(),me=S.te
 function updatePanel(){
   const c=S.cur;if(!c||!$('bAmt'))return;
   const p=P(),L=c.leader,me=S.teams[S.me];
-  {const w=$('wch');if(w){const pc=lotChance();if(pc==null||c.passed){w.hidden=true}else{const v=Math.round(pc*100),cl=v>=60?'#5fd38a':v>=30?'#ffc933':'#ff7a7a';w.hidden=false;w.innerHTML=`<span>Your chance to win this player</span><b style="color:${cl}">${v}%</b><i><em style="width:${v}%;background:${cl}"></em></i>`}}}
+  {const w=$('wch');if(w){if(c.sold){w.hidden=true}else{const PR=ptsRank(),k=PR.indexOf(S.me),ld=PR[0];w.hidden=false;w.className='wch pts';w.innerHTML=`<span>This player: <b style="color:#ffc933">+${ptsOf(p.i)} pts</b> · Your team: ${teamPts(S.me)} pts (#${k+1})</span><small class="mute">Leader: ${TEAMS[ld][0]} ${teamPts(ld)} pts · most points wins the IPL</small>`}}}
   const SL=c.sl??L;$('bLab').textContent=c.sold?(c.sold.t>=0?'Sold for':'Unsold'):SL>=0?'Current bid':'Opening bid';
   $('bAmt').textContent=fm(c.sold?c.sold.price:(c.sb??c.bid)).toUpperCase();
   const who=c.sold?c.sold.t:SL;
@@ -2130,11 +2140,11 @@ function renderResults(){
   const nm=t=>TEAMS[t][1]+(t===S.me?' (you)':'');
   const top=S.log.filter(x=>x[1]>=0).sort((a,b)=>b[2]-a[2])[0];
   $('sRes').innerHTML=`<span class="tagl">Season result</span><h2>${won?'You won the title!':`${TEAMS[ch][1]} are champions`}</h2>
-  <p class="mute">You finished ${pos}${['st','nd','rd'][pos-1]||'th'} in the league with an XI rating of ${X.rating}.${top?` Biggest buy: ${PL[top[0]].n} to ${TEAMS[top[1]][1]} for ${fm(top[2])}.`:''}</p>${S.pred?`<div class="odds" style="margin:10px 0"><div><b>${S.pred.po}%</b>pre-season playoff chance</div><div><b>${S.pred.ti}%</b>pre-season title chance · ranked ${S.pred.rank} of 10</div></div>`:''}
+  <p class="mute">You finished ${pos}${['st','nd','rd'][pos-1]||'th'} in the league with ${teamPts(S.me)} player points.${top?` Biggest buy: ${PL[top[0]].n} to ${TEAMS[top[1]][1]} for ${fm(top[2])}.`:''}</p>${S.pred?`<div class="odds" style="margin:10px 0"><div><b>${S.pred.po}%</b>pre-season playoff chance</div><div><b>${S.pred.ti}%</b>pre-season title chance · ranked ${S.pred.rank} of 10</div></div>`:''}
   <div class="champ" style="--c:${TEAMS[ch][2]}">${crest(ch)}<div><div class="cd" style="font-size:44px">${TEAMS[ch][1]}</div><div>Beat ${nm(s.final[0]===ch?s.final[1]:s.final[0])} in the final</div></div></div>
-  <div class="rgrid"><div class="box"><h3>Points table</h3><table><thead><tr><th>#</th><th>Team</th><th>W</th><th>L</th><th>Pts</th><th>XI</th></tr></thead><tbody>${s.tab.map((r,i)=>`<tr class="${r[0]===S.me?'me':''}"><td>${i+1}</td><td>${nm(r[0])}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[2]*2}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
+  <div class="rgrid"><div class="box"><h3>Points table</h3><table><thead><tr><th>#</th><th>Team</th><th>W</th><th>L</th><th>Pts</th><th>Player pts</th></tr></thead><tbody>${s.tab.map((r,i)=>`<tr class="${r[0]===S.me?'me':''}"><td>${i+1}</td><td>${nm(r[0])}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[2]*2}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
   <p class="note">Semis: ${s.semis.map(([a,b,w])=>`${TEAMS[a][0]} v ${TEAMS[b][0]} → ${TEAMS[w][0]}`).join(' · ')}</p></div>
-  <div class="box"><h3>Your playing XI</h3>${X.pick.map(p=>`<div class="row"><span>${NM(p)} <span class="mute">· ${p.role}${p.o?' · OS':''}</span></span><span class="r">${p.r}</span></div>`).join('')}${X.fill?`<div class="row"><span class="mute">${X.fill} uncapped fill-in${X.fill>1?'s':''} (rated 55)</span><span></span></div>`:''}<p class="note">Spent ${fm(r2(PURSE-S.teams[S.me].purse))} of ${fm(PURSE)}. Win chances follow XI ratings, so luck plays a part.</p></div></div>
+  <div class="box"><h3>Your playing XI</h3>${X.pick.map(p=>`<div class="row"><span>${NM(p)} <span class="mute">· ${p.role}${p.o?' · OS':''}</span></span><span class="r">${p.r}</span></div>`).join('')}${X.fill?`<div class="row"><span class="mute">${X.fill} uncapped fill-in${X.fill>1?'s':''} (rated 55)</span><span></span></div>`:''}<p class="note">Spent ${fm(r2(PURSE-S.teams[S.me].purse))} of ${fm(PURSE)}. The team with the most player points wins the season.</p></div></div>
   <div class="tools"><button data-stour="done">Stadium tour</button><button class="go" id="again">New auction</button><button id="resim">${VER===2?'Play a new season':'Replay season'}</button><button data-hub="teams">All squads</button></div>`;
 }
 
@@ -2930,6 +2940,7 @@ function guestEv(o){if(!o||!o.e||ON.team<0)return;if(o.n)ON.lastN=o.n;
   else if(o.e==='rev'){c&&reveal()}
   else if(o.e==='beg'){c&&beginBidding()}
   else if(o.e==='bid'){if(!c||c.sold)return;if(c.phase==='draw'||c.phase==='intro')beginBidding();const prev=c.bid;c.bid=o.bid;c.leader=o.t;c.bids++;c.last[o.t]=o.bid;c.hist.push(o.t);onBid(o.t,true,prev);updatePanel()}
+  else if(o.e==='war'){if(!c||c.sold)return;if(o.p){c.war=o.p;H&&H.splitOn(o.p[0],o.p[1]);sfx.sting();banner(SAY().ban.war,`${code(o.p[0])} • ${code(o.p[1])}`,'r')}else warOff();warUI()}
   else if(o.e==='g1'){c&&!c.sold&&goingOnce()}else if(o.e==='g2'){c&&!c.sold&&goingTwice()}
   else if(o.e==='sold'){if(c&&!c.sold&&S.qi===o.qi)award(o.t,o.price,o.how,o.f)}
   else if(o.e==='fin'){stopLoop();amb(false);hush();S.cur=null;S.teams=o.teams;S.trades=o.trades;S.phase='post';renderPost()}
